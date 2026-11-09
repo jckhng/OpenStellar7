@@ -10,6 +10,7 @@
 #include "stellar7/success_audio_work.hpp"
 #include "level1_reward_model_bank.hpp"
 #include "chase_view.hpp"
+#include "gameplay_controls.hpp"
 
 #include <algorithm>
 #include <stdexcept>
@@ -45,7 +46,8 @@ NativeSessionDelivery NativeGameplaySession::advancePlayableCampaign(const Gamep
         && input.systemAction != GameplaySystemAction::cycleSelected
         && input.systemAction != GameplaySystemAction::decoy && input.systemAction != GameplaySystemAction::bomb
         && input.systemAction != GameplaySystemAction::preferences
-        && input.systemAction != GameplaySystemAction::calibrateJoystick) {
+        && input.systemAction != GameplaySystemAction::calibrateJoystick
+        && !isGameplayControl(input.systemAction)) {
         throw std::invalid_argument("unsupported queued system action");
     }
     if(story_) {return advancePlayableStory(input,workPacketBudget,sink);}
@@ -66,6 +68,25 @@ NativeSessionDelivery NativeGameplaySession::advancePlayableCampaign(const Gamep
     if(input.systemAction==GameplaySystemAction::preferences
         &&!hasNativeMenuFeature(audio_->menuFeatures_,NativeMenuFeatures::fullGraphicDetail)) {
         throw std::invalid_argument("unsupported queued system action");
+    }
+    if(gameplayControlDialogActive()) {return advanceGameplayControlDialog(input,workPacketBudget);}
+    if(isGameplayControl(input.systemAction)&&!livePreferences_) {
+        const auto action=input.systemAction;
+        auto frameInput=input;frameInput.systemAction=GameplaySystemAction::none;
+        auto delivery=advancePlayableCampaign(frameInput,workPacketBudget,text,sink);
+        const auto returned=model_.phase();
+        if(returned!=GameplayPhase::level2&&returned!=GameplayPhase::level3Native
+            &&returned!=GameplayPhase::playable&&returned!=GameplayPhase::level5) {return delivery;}
+        //9F2B dispatches after the ordinary frame. Never apply a request to a new modal/level.
+        applyGameplayControl(action);
+        if(gameplayControlDialogActive()) {
+            const auto modal=advanceGameplayControlDialog({},workPacketBudget);
+            if(modal.firstSample!=delivery.firstSample+delivery.samples.size()) {throw std::logic_error("control dialog lost PCM epoch");}
+            delivery.samples.insert(delivery.samples.end(),modal.samples.begin(),modal.samples.end());
+            delivery.presentations.insert(delivery.presentations.end(),modal.presentations.begin(),modal.presentations.end());
+            delivery.pointerPosition=modal.pointerPosition;
+        }
+        return delivery;
     }
     if(livePreferences_) {
         if(input.systemAction==GameplaySystemAction::calibrateJoystick) {input.systemAction=GameplaySystemAction::none;}

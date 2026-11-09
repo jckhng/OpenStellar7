@@ -163,6 +163,8 @@ public:
     }
     const GameplayModel& model() const noexcept { return model_; }
     bool soundsEnabled() const;
+    bool gameplayControlDialogActive() const noexcept {return controlDialog_!=GameplaySystemAction::none;}
+    bool gameplayPaused() const noexcept {return controlDialog_==GameplaySystemAction::pause;}
     const SoundBlasterSynth& synth() const noexcept { return synth_; }
     const IndexedScreen& frame() const noexcept { return frame_; }
     std::optional<std::vector<std::uint8_t>> level2BackPagePixels() const;
@@ -216,6 +218,13 @@ private:
     NativeSessionDelivery advancePlayableAttract(const GameplayInput& input,std::size_t workPacketBudget);
     NativeSessionDelivery advancePlayablePreferences(const GameplayInput& input,std::size_t workPacketBudget);
     bool livePreferences_=false;
+    NativeSessionDelivery advanceGameplayControlDialog(const GameplayInput& input,std::size_t budget);
+    void applyGameplayControl(GameplaySystemAction action);
+    GameplaySystemAction controlDialog_=GameplaySystemAction::none;
+    bool controlDialogFresh_=false,controlArmed_=false,controlYes_=true;
+    std::optional<bool> controlPressed_;
+    std::optional<IndexedPages> controlSavedPages_;
+    std::optional<CockpitPageState> controlSavedPageRoles_;
     NativeSessionDelivery advanceJoystickCalibration(const GameplayInput& input,std::size_t workPacketBudget);
     std::optional<NativeSessionDelivery> pollMenuJoystickCalibration(const NativeMenuInput& requested,std::size_t budget);
     void adoptPlayableLevel1();

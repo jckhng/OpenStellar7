@@ -83,6 +83,7 @@ void GameplayModel::completeLevel3Load(const std::vector<Model3d>& sharedModels,
 void GameplayModel::initializeRetainedCampaignLevel(const std::uint8_t destination,
     std::vector<Level1Entity> actors,StellarRng rng,
     const std::vector<Model3d>& sharedModels,const std::vector<Model3d>& levelModels) {
+    mainViewProjectionShift_=7;
     bindCampaignModels(destination,sharedModels,levelModels);
     const auto ordinaryCount = static_cast<std::size_t>(std::count_if(actors.begin(), actors.end(),
         [](const auto& actor) { return actor.stateBytes4dTo52[0] == 0xff; }));

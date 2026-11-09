@@ -6,6 +6,7 @@
 #include "sdl_audio.hpp"
 #include "sdl_input.hpp"
 #include "enhanced_options.hpp"
+#include "gameplay_controls.hpp"
 #ifdef STELLAR7_ENHANCED
 #include "enhanced_sdl.hpp"
 #include "destruction_audio.hpp"
@@ -49,6 +50,9 @@ public:
         enhancedHostTrace(enhancedControllersEnabled()?"controller subsystem requested":"controller subsystem disabled");
         enhancedHostTrace("initializing SDL");
         const EnhancedHostOperation operation("SDL_Init");
+#endif
+#ifndef STELLAR7_ENHANCED
+        flags_=sdlHost::initFlags();sdlHost::configureHost();
 #endif
         SDL_SetMainReady();check(SDL_Init(flags_),"SDL_Init");
 #ifdef STELLAR7_ENHANCED
@@ -241,6 +245,8 @@ private:
 #ifdef STELLAR7_ENHANCED
         if(!enhancedControllersEnabled()) {return false;}
         if(enhanced_&&enhanced_->options().controller!=EnhancedController::original) {return false;}
+#else
+        if(!hostControllersEnabled()) {return false;}
 #endif
         return hasNativeMenuFeature(options_.menuFeatures,NativeMenuFeatures::joystickControls);
     }
@@ -332,6 +338,26 @@ private:
 #endif
         const auto key=sdlHost::scan(event);
         if(event.repeat&&!keys_.received(key)) {return;}
+        const auto mods=sdlHost::modifiers(event);
+        const bool modified=(mods&(sdlHost::controlModifier|sdlHost::altModifier|sdlHost::guiModifier))!=0;
+        const auto* session=frontend_->session();
+        if(session&&ordinary(session->model().phase())&&!modal()) {
+            auto action=gameplayControlKey(sdlHost::biosScan(key),(mods&sdlHost::altModifier)!=0,
+                (mods&sdlHost::controlModifier)!=0,(mods&sdlHost::guiModifier)!=0,event.repeat!=0);
+#ifdef STELLAR7_ENHANCED
+            if(!event.repeat&&!modified&&key==SDL_SCANCODE_Q) {action=GameplaySystemAction::quit;}
+#endif
+            if(action!=GameplaySystemAction::none) {
+                // Keep the opening key held for the modal release gate. Other shortcuts
+                // must not also activate a bound drive/fire key (e.g. Alt+D and steer).
+                if(action==GameplaySystemAction::abortMission||action==GameplaySystemAction::pause) {
+                    keys_.transition(key,true);
+                }
+                if(action==GameplaySystemAction::abortMission) {pauseEscapeHeld_=true;}
+                systemActions_.push_back(action);
+                return;
+            }
+        }
         keys_.transition(key,true);
         if(sourceKeysEnabled()&&(mainMenu()||attract()||frontend_->presentationInputActive())) {sourceKeys_.keyDown(key);}
         if(frontend_->startup().titleActive()) {return;}
@@ -342,11 +368,8 @@ private:
             else if(!modifier(key)) {presentationKey_=true;}
             return;
         }
-        const auto mods=sdlHost::modifiers(event);
-        const bool modified=(mods&(sdlHost::controlModifier|sdlHost::altModifier|sdlHost::guiModifier))!=0;
         if(!event.repeat&&!modified&&(key==SDL_SCANCODE_MINUS||key==SDL_SCANCODE_KP_MINUS)) {changeRate(-1);return;}
         if(!event.repeat&&!modified&&(key==SDL_SCANCODE_EQUALS||key==SDL_SCANCODE_KP_PLUS)) {changeRate(1);return;}
-        const auto* session=frontend_->session();
         if(!event.repeat&&key==SDL_SCANCODE_C&&(mods&sdlHost::altModifier)!=0&&(mods&sdlHost::controlModifier)==0&&joystickEnabled()) {
             if(session) {systemActions_.push_back(GameplaySystemAction::calibrateJoystick);}
             else if(mainMenu()) {calibrationRequested_=true;}
@@ -401,6 +424,10 @@ private:
         }
         if(hostEvent) {return;}
 #endif
+        if(value.type==SDL_JOYDEVICEADDED||value.type==SDL_JOYDEVICEREMOVED) {
+            if(joystickEnabled()) {joystick_.event(value);}
+            return;
+        }
         const auto kind=sdlHost::kind(value);
         if(kind==EventKind::quit) {running_=false;return;}
         if(kind==EventKind::focusLost) {
@@ -615,10 +642,7 @@ private:
         if(calibration) {input.exit=false;}
         if(isModal) {input.pointer=pointer();}
         input.joystick=joystick;input.sourceKey=sourceKey;
-        if(ordinary(phase)&&!live&&!presentation&&!calibration&&!attract()&&keys_.pressed(SDL_SCANCODE_ESCAPE)
-            &&hasNativeMenuFeature(options_.menuFeatures,NativeMenuFeatures::fullGraphicDetail)) {
-            input.systemAction=GameplaySystemAction::preferences;pauseEscapeHeld_=true;
-        }
+        if(frontend_->session()->gameplayPaused()) {input.confirm=input.confirm||held(SDL_SCANCODE_P);}
         if(input.systemAction==GameplaySystemAction::none&&(ordinary(phase)||phase==GameplayPhase::nativeMenu)
             &&!live&&!presentation&&!calibration&&!attract()&&!systemActions_.empty()) {input.systemAction=systemActions_.front();systemActions_.pop_front();}
         if((!ordinary(phase)&&phase!=GameplayPhase::nativeMenu)||live||presentation||calibration||attract()) {systemActions_.clear();}
@@ -782,13 +806,13 @@ private:
 #ifdef STELLAR7_ENHANCED
             enhancedSafeMode()?"Stellar 7 Enhanced (Safe Mode) | F12: Options | ":"Stellar 7 Enhanced | F12: Options | "
 #else
-            "Stellar 7 | "
+            hostSafeMode()?"Stellar 7 (Safe Mode) | ":"Stellar 7 | "
 #endif
             )+(frontend_->joystickCalibrationActive()?"Joystick calibration"
             :attract()?"Attract | Escape: Return":frontend_->presentationInputActive()
                 ?(frontend_->session()?"Story | Any key: Advance | Escape: Skip":"Intro | Any key: Skip")
             :frontend_->menuBackAvailable()?"Arrows: Select | Enter: Activate | Escape: Play"
-            :mainMenu()?"Arrows: Select | Enter: Activate":"Arrows: Drive | Space: Fire | Escape/F10: Menu")+" | Speed: "+speed+" | +/-: Speed";
+            :mainMenu()?"Arrows: Select | Enter: Activate":"Arrows: Drive | Space: Fire | Esc: Exit mission | F10: Prefs")+" | Speed: "+speed+" | +/-: Speed";
         sdlHost::setTitle(window_.get(),text.c_str());
     }
     static constexpr std::size_t workBudget=10000;

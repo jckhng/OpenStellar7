@@ -125,6 +125,10 @@ class Joystick {
 public:
     ~Joystick() {if(device_) {closeJoystick(device_);}}
     void event(const SDL_Event& event) {
+        if(event.type==SDL_JOYDEVICEADDED||event.type==SDL_JOYDEVICEREMOVED) {
+            scanPending_=true;
+            return;
+        }
         if(!device_||event.jbutton.which!=joystickId(device_)||event.jbutton.button>=buttons_.size()) {return;}
         if(kind(event)==EventKind::joystickDown||kind(event)==EventKind::joystickUp) {
             buttons_[event.jbutton.button].transition(kind(event)==EventKind::joystickDown);
@@ -133,10 +137,12 @@ public:
     NativeJoystickSample poll(bool focused) {
         if(!focused) {armed_=false;for(auto& button:buttons_) {button.clear();}return cancellation();}
         if(device_&&!joystickConnected(device_)) {
-            closeJoystick(device_);device_=nullptr;armed_=false;
+            closeJoystick(device_);device_=nullptr;armed_=false;scanPending_=true;
             for(auto& button:buttons_) {button.clear();}return cancellation();
         }
-        if(!device_) {
+        if(!device_&&scanPending_) {
+            // A failed open stays dormant until the device list changes.
+            scanPending_=false;
             device_=openGameplayJoystick();
         }
         if(!device_) {return {};}
@@ -155,6 +161,6 @@ private:
     static NativeJoystickSample cancellation() {NativeJoystickSample result;result.phase=NativeJoystickPhase::cancel;return result;}
     SDL_Joystick* device_=nullptr;
     std::array<Pulse,2> buttons_;
-    bool armed_=false;
+    bool armed_=false,scanPending_=true;
 };
 } //namespace stellar7::sdlHost

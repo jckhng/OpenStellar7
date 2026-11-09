@@ -349,6 +349,7 @@ ProjectedPoint projectedPosition(
     const FixedPosition position
 ) {
     auto view = initialLevel1MainView();
+    view.perspectiveScale=model.mainViewScale();
     const auto& state = model.level1State();
     view.origin = state.player().position;
     view.matrix = makeFixedMatrixQ14(
@@ -1325,6 +1326,7 @@ bool drawRecoveredModel(
 
 ViewTransform level1MainView(const GameplayModel& gameplay) {
     auto view = initialLevel1MainView();
+    view.perspectiveScale=gameplay.mainViewScale();
     const auto& player = gameplay.level1State().player();
     view.origin = player.position;
     view.matrix = makeFixedMatrixQ14(
@@ -1503,6 +1505,7 @@ void drawLevel2Entities(
     const RecoveredModelBank bank = RecoveredModelBank::legacy
 ) {
     auto view = initialLevel1MainView();
+    view.perspectiveScale=model.mainViewScale();
     const auto& player = model.level2Player();
     view.origin = player.position;
     view.matrix = makeFixedMatrixQ14(
@@ -3196,7 +3199,7 @@ std::shared_ptr<const WorldPresentation> captureChasePresentation(const Gameplay
         const auto* beam=actor.type==7?model.level2CompletionBeam(actor.allocationIndex):nullptr;
         if(!beam||!beam->projected) {continue;}
         // Reproject the source-owned stochastic billboard; never generate its colors again.
-        const auto sourceView=initialLevel1MainView();
+        auto sourceView=initialLevel1MainView();sourceView.perspectiveScale=model.mainViewScale();
         const auto pixels=completionBeamPixels(*beam,sourceView.viewport);
         auto inverse=sourceView;inverse.matrix=makeFixedMatrixQ14(player.pitch,player.roll,player.yaw);
         const auto centerX=(sourceView.viewport.left+sourceView.viewport.right)/2;

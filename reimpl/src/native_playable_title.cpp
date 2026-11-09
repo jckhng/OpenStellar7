@@ -21,7 +21,7 @@ constexpr std::uint16_t beginWaitIrqs=480;
 }
 
 bool NativeGameplaySession::menuBackAvailable() const noexcept {
-    return livePreferences_||(menuDialog_&&menuDialog_->backAvailable());
+    return gameplayControlDialogActive()||livePreferences_||(menuDialog_&&menuDialog_->backAvailable());
 }
 std::optional<NativeAttractProgress> NativeGameplaySession::attractProgress() const noexcept {
     return audio_->attract_ ? std::optional{audio_->attract_->progress()} : std::nullopt;
@@ -94,17 +94,17 @@ NativeSessionDelivery NativeGameplaySession::advancePlayableTitle(const Gameplay
         }
         if (previous==GameplayPhase::endingReturn) {
             model_.validateTitleReturn();
-        } else if (!model_.failureFromLevel2()
+        } else if (!model_.playableMissionAborted() && (!model_.failureFromLevel2()
             || (model_.recoveredContinueDecision()!=ContinueDecision::no
                 && model_.recoveredContinueDecision()!=ContinueDecision::cancelled
                 && !(model_.remainingContinues()==0
-                    && model_.recoveredContinueDecision()==ContinueDecision::pending))) {
+                    && model_.recoveredContinueDecision()==ContinueDecision::pending)))) {
             throw std::invalid_argument("playable title lost its completed game-over caller");
         }
         const auto scoreCaller=model_.playableHighscoreCaller();
         const bool returningScore=scoreCaller && (*scoreCaller==PlayableHighscoreCaller::endingTitle
             || *scoreCaller==PlayableHighscoreCaller::gameOverTitle);
-        if (!returningScore && previous==GameplayPhase::campaignEnded && !gameOverScenePlayed_
+        if (!returningScore && previous==GameplayPhase::campaignEnded && !model_.playableMissionAborted() && !gameOverScenePlayed_
             && hasNativeMenuFeature(audio_->menuFeatures_,NativeMenuFeatures::storyPanels)
             && assets_.storyScenes && assets_.storyScenes->defeat) {
             activeStory_=StoryScene::defeat;

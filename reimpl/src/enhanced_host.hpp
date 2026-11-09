@@ -12,6 +12,19 @@ inline Uint32 enhancedHostInitFlags() {
         |(enhancedControllersEnabled()?SDL_INIT_JOYSTICK|SDL_INIT_GAMECONTROLLER:0);
 }
 inline void configureEnhancedHost() {
+#ifdef _WIN32
+    if(enhancedControllersEnabled()&&(!std::getenv("STELLAR7_HOST_CONTROLLERS")||enhancedGamepadMode())) {
+        // Limit normal Windows discovery to Xbox/XInput. Other backends remain
+        // available for explicit controller isolation runs.
+        if(SDL_SetHintWithPriority(SDL_HINT_XINPUT_ENABLED,"1",SDL_HINT_OVERRIDE)!=SDL_TRUE
+            ||SDL_SetHintWithPriority(SDL_HINT_DIRECTINPUT_ENABLED,"0",SDL_HINT_OVERRIDE)!=SDL_TRUE
+            ||SDL_SetHintWithPriority(SDL_HINT_JOYSTICK_HIDAPI,"0",SDL_HINT_OVERRIDE)!=SDL_TRUE
+            ||SDL_SetHintWithPriority(SDL_HINT_JOYSTICK_RAWINPUT,"0",SDL_HINT_OVERRIDE)!=SDL_TRUE
+            ||SDL_SetHintWithPriority(SDL_HINT_JOYSTICK_WGI,"0",SDL_HINT_OVERRIDE)!=SDL_TRUE) {
+            throw std::runtime_error("Cannot enforce XInput-only startup");
+        }
+    }
+#endif
     // A software screen surface must not silently create a GPU framebuffer.
     if(SDL_SetHintWithPriority(SDL_HINT_FRAMEBUFFER_ACCELERATION,"0",SDL_HINT_OVERRIDE)!=SDL_TRUE) {
         throw std::runtime_error("Cannot disable SDL framebuffer acceleration");

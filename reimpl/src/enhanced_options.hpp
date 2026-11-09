@@ -30,9 +30,9 @@ struct EnhancedOptions {
     unsigned gameRate=25;
     unsigned renderScale=4,presentationRate=60;
     std::array<EnhancedBinding,enhancedActionCount> bindings{{
-        {"A","dpleft"},{"D","dpright"},{"W","dpup"},{"S","dpdown"},{"Space","a"},
+        {"A","dpleft"},{"D","dpright"},{"W","dpup"},{"Down","dpdown"},{"Space","a"},
         {"Return","x"},{"Tab","leftshoulder"},{"I","y"},{"B","b"},{"J","rightshoulder"},
-        {"E","none"},{"C","none"},{"X","none"},{"T","none"},{"Escape","start"}}};
+        {"E","none"},{"C","none"},{"S","none"},{"T","none"},{"none","start"}}};
 };
 class EnhancedOptionsStore {
 public:

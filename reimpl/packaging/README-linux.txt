@@ -18,5 +18,13 @@ Enhanced build: F9 toggles cockpit/chase; F12 opens native display, audio,
 camera and control options. Custom F9 bindings keep priority. Fullscreen,
 controller and audio behavior still require testing on the target desktop.
 
+Both builds: arrows drive, Space fires, Tab/Enter select/use
+abilities. Z toggles 4x zoom; P pauses/resumes; F10 opens preferences.
+F2 toggles both audio channels; Alt+S/M toggles sounds/music independently;
+Alt+J/D toggles joystick/mouse. Alt+C calibrates an enabled joystick.
+Escape asks to abort; Alt+Q asks to quit. Both default to No: use Up/Down
+then press and release Enter/Space. Enhanced also accepts Q for quit and F12
+for its display and control options.
+
 This is a candidate, not public 1.0 certification. See notices/ for licenses
 and the boundary between implementation and player-supplied original data.

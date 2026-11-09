@@ -17,9 +17,46 @@ Do not publish original data or private profiles with a bug report.
 | P02 | Restart and skip at several intro stages with a normal key/Escape | Prompt skip, no stuck or held-key action on entering menu/game |
 | P03 | Navigate original menus and F12 options; tap and hold controls | Each tap responds, no obvious input backlog, text aligned, settings persist after restart |
 | P04 | Drive, turn, fire and change speed; test cockpit and F9 chase | Responsive controls, stable audio pitch, no accumulating latency; chosen speed comfortable |
-| P05 | F10/Escape in gameplay; resume; Alt+Tab/focus loss and return | Menu opens instead of quitting; no stuck steering/fire; safe focus recovery |
+| P05 | F10 in gameplay; resume; Alt+Tab/focus loss and return | Preferences open; no stuck steering/fire; safe focus recovery. Escape asks to exit the mission; F12 opens Enhanced options |
 | P06 | Enemies hit player with projectiles; collide at full armor | Visible armor damage from actual hits; no unexplained universal instant death or immunity |
 | P07 | Jump, shield, decoy and remaining available abilities | Controls/HUD/audio correspond to action; no rejection or crash on supported use |
+
+
+## Original-presentation control coverage
+
+The resource-backed `stellar7_playable_keyboard_controls_tests` exercises actual
+Begin and retained gameplay: Z projection/pixels/cockpit isolation, P world freeze
+with device-clock carry, repeat/modifier dispatch, F2 mixed states, Alt+S/M/D/J,
+abort default/cancellation, abort with music off and firing history, new Begin,
+and confirmed quit. `stellar7_radar_state_tests` also checks zoomed bitmap-effect
+projection, clipping-cache retention and rejection outside its admitted domain.
+The keyboard test shares the original SDL command mapper. The separate
+`stellar7_sdl2_startup_input_tests` uses queued SDL events and dummy video/audio
+through cold startup, menu/Begin, focus cancellation and window close. Physical
+input and desktop responsiveness still need the playtest below. The baseline originally
+failed with `unsupported queued system action` on Z.
+
+```sh
+cmake --build build/original --config Release --target stellar7_playable_keyboard_controls_tests
+ctest --test-dir build/original -C Release --output-on-failure -R '^stellar7_playable_keyboard_controls_tests$'
+```
+
+In an original-presentation SDL build, press/release Z twice, P twice, then try
+F2 and Alt+S/M independently. Try Escape with No, then Yes and a fresh Begin;
+Alt+Q must confirm before exiting. Windows faithful startup now defaults to software rendering with controller
+discovery disabled, matching enhanced Safe Mode. This contains an unresolved
+desktop-lockup report; it does not establish a GPU or controller-driver cause.
+The shipped Play.cmd enforces that mode; saved joystick preferences are retained.
+Check Alt+J/C only in a separately qualified controller-enabled run, and
+Alt+D during gameplay, then check its setting in preferences. Repeat after focus loss.
+In Enhanced also verify plain Q opens the quit confirmation and F12 opens its own options panel.
+
+These are functional regressions, not a DOS pixel/CPU-time certificate. Original
+callback tables establish the commands; A20A toggles the projection exponent
+7/9. Exact modal timing/pixels and the original timed shortcut notices remain
+unqualified. Gameplay mouse steering and shortcuts outside ordinary gameplay
+are not covered by this cohort. Full-campaign fixtures do not substitute for
+this control coverage.
 
 ## Campaign pass: required before desktop 1.0
 

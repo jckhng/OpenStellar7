@@ -88,6 +88,17 @@ if(STELLAR7_ENHANCED)
     add_test(NAME stellar7_world_presentation_tests
         COMMAND stellar7_world_presentation_tests "${CMAKE_CURRENT_BINARY_DIR}")
     if(STELLAR7_TEST_RESOURCE_DIR)
+        add_executable(stellar7_enhanced_shortcuts_tests tests/sdl_startup_input_test.cpp
+            src/enhanced_sdl.cpp src/gl_sdl_presenter.cpp)
+        target_compile_definitions(stellar7_enhanced_shortcuts_tests PRIVATE STELLAR7_ENHANCED=1)
+        target_link_libraries(stellar7_enhanced_shortcuts_tests PRIVATE stellar7_player stellar7_sdl stellar7_gl Threads::Threads)
+        target_link_options(stellar7_enhanced_shortcuts_tests PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/STACK:4194304>)
+        add_test(NAME stellar7_enhanced_shortcuts_tests COMMAND stellar7_enhanced_shortcuts_tests "${STELLAR7_TEST_RESOURCE_DIR}")
+        set_tests_properties(stellar7_enhanced_shortcuts_tests PROPERTIES TIMEOUT 75
+            ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy;STELLAR7_SAFE_MODE=1;STELLAR7_HOST_CONTROLLERS=1")
+        add_test(NAME stellar7_enhanced_normal_shortcuts_tests COMMAND stellar7_enhanced_shortcuts_tests "${STELLAR7_TEST_RESOURCE_DIR}")
+        set_tests_properties(stellar7_enhanced_normal_shortcuts_tests PROPERTIES TIMEOUT 75
+            ENVIRONMENT "SDL_VIDEODRIVER=dummy;SDL_AUDIODRIVER=dummy;STELLAR7_SAFE_MODE=0;STELLAR7_HOST_CONTROLLERS=0;STELLAR7_GRAPHICS=cpu;STELLAR7_HOST_RENDERER=software")
         add_executable(stellar7_animation_render_sweep_tests tests/animation_render_sweep_test.cpp)
         target_include_directories(stellar7_animation_render_sweep_tests PRIVATE src)
         target_link_libraries(stellar7_animation_render_sweep_tests PRIVATE stellar7_core)

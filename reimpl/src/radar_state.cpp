@@ -53,7 +53,10 @@ const RadarActorOutput& RadarState::projection(const std::size_t allocation) con
 RadarActorOutput RadarState::projectBitmapEffect(const std::size_t allocation,
     const WorldActorWorkInput& actor, const ViewTransform& view, const RadarPixelDomain domain) {
     constexpr std::int32_t nearDepth = 128;
-    constexpr std::int32_t projectionScale = 128;
+    constexpr std::int32_t normalProjectionScale=128,zoomProjectionScale=512;
+    const auto projectionScale=view.perspectiveScale;
+    const bool supportedProjection=projectionScale==normalProjectionScale
+        ||(domain==RadarPixelDomain::playableCampaign&&projectionScale==zoomProjectionScale);
     if ((domain != RadarPixelDomain::retained && domain != RadarPixelDomain::playableCampaign)
         || (actor.flags != 0x88 && actor.flags != 0x8c)
         || (domain == RadarPixelDomain::retained && (actor.position.z < 0
@@ -61,7 +64,7 @@ RadarActorOutput RadarState::projectBitmapEffect(const std::size_t allocation,
         || (domain == RadarPixelDomain::retained && view.origin.z != 0)
         || (domain == RadarPixelDomain::playableCampaign
             && (view.origin.z < 0 || view.origin.z > maximumPlayableJumpAltitude))
-        || view.perspectiveScale != projectionScale || view.viewport.left != 24 || view.viewport.right != 294
+        || !supportedProjection || view.viewport.left != 24 || view.viewport.right != 294
         || view.viewport.top != 24 || view.viewport.bottom != 145) {
         throw std::invalid_argument("unsupported bitmap-effect main projection");
     }

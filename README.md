@@ -64,9 +64,16 @@ High scores/preferences persist; mid-campaign save/resume is not implemented.
   headset feedback is from Pico 4 through SteamVR on Windows. Controller actions
   are implemented; physical Pico/Xbox controller validation remains open.
 
-Arrows/WASD drive, Space fires, Tab cycles abilities and Enter activates one.
-Escape/F10 opens the original menu; choose EXIT or close the window to quit.
-Enhanced: F9 cockpit/chase, F12 native options, +/- simulation speed.
+Arrows drive, Space fires, Tab cycles abilities and Enter activates one.
+F10 opens preferences. Enhanced adds W/A/D drive aliases and rebindable controls;
+F9 switches cockpit/chase, F12 opens native options, +/- changes simulation speed.
+
+Both SDL builds support Z (4x zoom), P (pause),
+F2 (both audio channels), Alt+S/M (sounds/music), Alt+J/D (joystick/mouse),
+and Alt+C (joystick calibration). Escape asks to abort the mission; Alt+Q asks
+to quit. Both confirmations default to No; use Up/Down then Enter/Space.
+P, Enter or Space resumes pause after release. Enhanced also accepts plain Q
+for quit. Escape, P, Q, Z and F2 are reserved keyboard shortcuts in Enhanced.
 XR: F8 seated recenter. Keep the game focused for keyboard input.
 See [docs/CONTROLLERS.md](docs/CONTROLLERS.md) for Xbox/XInput and Pico controls, launchers
 and the controller acceptance checklist. Text entry still requires a keyboard.

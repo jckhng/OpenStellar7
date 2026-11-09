@@ -1,4 +1,5 @@
 #pragma once
+#include "host_safety.hpp"
 #include <cstdlib>
 #include <cerrno>
 #include <cmath>
@@ -16,16 +17,7 @@ inline bool enhancedGamepadMode() {
     if(std::strcmp(value,"1")==0) {return true;}
     throw std::invalid_argument("STELLAR7_GAMEPAD requires 0 or 1");
 }
-inline bool enhancedSafeMode() {
-    const auto* value=std::getenv("STELLAR7_SAFE_MODE");
-    if(value) {return std::strcmp(value,"0")!=0;}
-#ifdef _WIN32
-    // Contain the reported desktop lockup until hardware startup is qualified.
-    return true;
-#else
-    return false;
-#endif
-}
+inline bool enhancedSafeMode() {return hostSafeMode();}
 inline std::optional<float> enhancedXrScale() {
     if(enhancedSafeMode()) {return std::nullopt;}
     const auto* enabled=std::getenv("STELLAR7_XR");
@@ -37,14 +29,7 @@ inline std::optional<float> enhancedXrScale() {
     if(errno||end==value||*end||!std::isfinite(scale)||scale<=0) {throw std::invalid_argument("Invalid STELLAR7_XR_UNITS_PER_METRE");}
     return scale;
 }
-inline bool enhancedControllersEnabled() {
-    if(enhancedSafeMode()) {return false;}
-    const auto* value=std::getenv("STELLAR7_HOST_CONTROLLERS");
-    if(!value) {return true;}
-    if(std::strcmp(value,"0")==0) {return false;}
-    if(std::strcmp(value,"1")==0) {return true;}
-    throw std::invalid_argument("STELLAR7_HOST_CONTROLLERS requires 0 or 1");
-}
+inline bool enhancedControllersEnabled() {return hostControllersEnabled();}
 inline bool enhancedXrControllersEnabled() {
     const auto* value=std::getenv("STELLAR7_XR_CONTROLLERS");
     if(!value||std::strcmp(value,"1")==0) {return true;}
@@ -71,7 +56,11 @@ inline const char* enhancedHostRenderer() {
     if(value&&(*value=='\0'||std::strlen(value)>63)) {
         throw std::invalid_argument("STELLAR7_HOST_RENDERER requires an exact SDL renderer name");
     }
+#ifdef _WIN32
+    return value?value:"software";
+#else
     return value;
+#endif
 }
 inline bool enhancedHostOverrides() {
     return std::getenv("STELLAR7_HOST_RENDERER")||std::getenv("STELLAR7_HOST_CONTROLLERS")||std::getenv("STELLAR7_GRAPHICS")

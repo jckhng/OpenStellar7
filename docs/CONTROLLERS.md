@@ -1,18 +1,16 @@
 # Controllers
 
 Enhanced input uses SDL2's portable GameController API. On Windows the optional
-Xbox launcher selects SDL's XInput backend. Pico uses OpenXR actions through
+desktop launcher selects SDL's XInput backend. Pico uses OpenXR actions through
 SteamVR, independent of SDL device enumeration. Neither adds a Windows dependency
 to the portable simulation. Physical controller sign-off is still pending.
 
 ## Xbox / XInput
 
-Use `Play-gamepad.cmd` beside the enhanced Windows executable. It selects a
-window and software rendering, enables only SDL's XInput device backend, and
-keeps native controller/button settings writable. The packaged `Play.cmd`
-provides the device-free fallback. All launcher settings are process-local.
-For an installed source build, copy `reimpl/windows/Play-gamepad.cmd` beside
-`stellar7.exe`; the ordinary CPack archive still ships its safe `Play.cmd`.
+Use `Play.cmd` beside the Enhanced Windows executable for normal software
+rendering and XInput. `Play-safe.cmd` starts a software window without
+controller discovery. `Play-gamepad.cmd`, when present, explicitly selects the
+windowed gamepad mode for diagnosis. Launcher settings are process-local.
 
 | Default input | Action |
 | --- | --- |

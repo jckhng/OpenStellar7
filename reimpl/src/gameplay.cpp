@@ -538,6 +538,7 @@ void GameplayModel::initializeSyntheticCampaignIndicator() noexcept {
 }
 
 void GameplayModel::initializeFailurePresentation() noexcept {
+    mainViewProjectionShift_=7; //1E87 resets the main view before the explosion.
     if (!level2FailureTailFinished_ && !level1FailureTailFinished_) {
         failureSourceLoopTick_.reset();
         if (failureFromLevel2_ && (activeCampaignLevel_ == 1 || activeCampaignLevel_ == 4)
@@ -2869,6 +2870,7 @@ void GameplayModel::advanceLevel2(const GameplayInput& input, Level2FrameRendere
     // the inherited presenter list. Level 3 loop 1558 exposes the clear
     // transition on a live Type -1 effect behind the player.
     auto mainView = initialLevel1MainView();
+    mainView.perspectiveScale=mainViewScale();
     mainView.origin = level2Player_.position;
     mainView.matrix = makeFixedMatrixQ14(
         level2Player_.pitch,
@@ -3196,6 +3198,7 @@ void GameplayModel::presentLevel2(const GameplayInput& input,
         );
     }
     auto mainView = initialLevel1MainView();
+    mainView.perspectiveScale=mainViewScale();
     mainView.origin = level2Player_.position;
     mainView.matrix = makeFixedMatrixQ14(level2Player_.pitch, level2Player_.roll, level2Player_.yaw);
     transpose(mainView.matrix);

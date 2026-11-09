@@ -22,13 +22,17 @@ bool reserved(SDL_Scancode key) {
     return key==SDL_SCANCODE_F10||key==SDL_SCANCODE_F6||key==SDL_SCANCODE_F7||key==SDL_SCANCODE_F8
         ||key==SDL_SCANCODE_F11||key==SDL_SCANCODE_F12;
 }
+bool fixedGameplayKey(SDL_Scancode key) {
+    return key==SDL_SCANCODE_ESCAPE||key==SDL_SCANCODE_P||key==SDL_SCANCODE_Q
+        ||key==SDL_SCANCODE_Z||key==SDL_SCANCODE_F2;
+}
 bool allowedKey(std::size_t action,SDL_Scancode key) {
-    if(reserved(key)) {return false;}
+    if(reserved(key)||fixedGameplayKey(key)) {return false;}
     constexpr std::array<SDL_Scancode,4> arrows{SDL_SCANCODE_LEFT,SDL_SCANCODE_RIGHT,SDL_SCANCODE_UP,SDL_SCANCODE_DOWN};
     for(std::size_t index=0;index<arrows.size();++index) {
         if(key==arrows[index]&&action!=index) {return false;}
     }
-    return key!=SDL_SCANCODE_ESCAPE||action==static_cast<std::size_t>(EnhancedAction::menu);
+    return true;
 }
 std::string upper(std::string text) {
     for(auto& value:text) {value=static_cast<char>(std::toupper(static_cast<unsigned char>(value)));}
@@ -55,9 +59,22 @@ EnhancedSdl::EnhancedSdl(std::filesystem::path path,const BitmapFont& font,const
 }
 EnhancedSdl::~EnhancedSdl() {closeController();}
 void EnhancedSdl::validateBindings() {
+    auto& reverse=options_.bindings[static_cast<std::size_t>(EnhancedAction::reverse)].key;
+    auto& cannon=options_.bindings[static_cast<std::size_t>(EnhancedAction::superPrimary)].key;
+    if(reverse=="S"&&cannon=="X") {
+        // Translate the old default pair. Other custom assignments retain their meaning.
+        reverse="Down";
+        cannon="S";
+    }
     for(std::size_t index=0;index<enhancedActionCount;++index) {
-        const auto& value=options_.bindings[index];
+        auto& value=options_.bindings[index];
         keys_[index]=value.key=="none"?SDL_SCANCODE_UNKNOWN:SDL_GetScancodeFromName(value.key.c_str());
+        if(fixedGameplayKey(keys_[index])) {
+            // Older profiles could assign these keys, including Escape for Menu.
+            // Clear only the conflicts so the rest of the profile still loads.
+            keys_[index]=SDL_SCANCODE_UNKNOWN;
+            value.key="none";
+        }
         bindings_[index]=value.button=="none"?SDL_CONTROLLER_BUTTON_INVALID:SDL_GameControllerGetButtonFromString(value.button.c_str());
         if((keys_[index]==SDL_SCANCODE_UNKNOWN&&value.key!="none")||!allowedKey(index,keys_[index])
             ||(bindings_[index]==SDL_CONTROLLER_BUTTON_INVALID&&value.button!="none")) {

@@ -222,4 +222,17 @@ int main() {
     const auto reusedCraft = delivery.draw(48, {}, 0, {fixed, craft}, startup, {});
     assert(reusedCraft.actors[1].projectedX == 0 && reusedCraft.actors[1].projectedRadius == 0);
     assert(delivery.projection(fixed.allocation).projectedX == fixedCache.projectedX);
+    //Zoom affects the main bitmap center, never the radar descriptor or slot identity.
+    RadarState zoomEffects(group);
+    zoomEffects.initializeAllocation(0);
+    auto zoomView=initialLevel1MainView();zoomView.perspectiveScale=512;
+    const WorldActorWorkInput zoomActor{0x88,{100,1000,0}};
+    const auto zoomProjection=zoomEffects.projectBitmapEffect(0,zoomActor,zoomView,RadarPixelDomain::playableCampaign);
+    assert(zoomProjection.projected&&zoomProjection.projectedX==210&&zoomProjection.projectedY==84);
+    const auto zoomClipped=zoomEffects.projectBitmapEffect(0,{0x88,{1000,1000,0}},zoomView,RadarPixelDomain::playableCampaign);
+    assert(!zoomClipped.projected&&zoomClipped.projectedX==210);
+    reject([&] {zoomEffects.projectBitmapEffect(0,zoomActor,zoomView,RadarPixelDomain::retained);});
+    zoomView.perspectiveScale=256;
+    reject([&] {zoomEffects.projectBitmapEffect(0,zoomActor,zoomView,RadarPixelDomain::playableCampaign);});
+
 }

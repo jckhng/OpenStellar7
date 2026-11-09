@@ -33,6 +33,7 @@ add_library(stellar7_core
     src/playable_story.cpp
     src/native_playable_story.cpp
     src/native_playable_preferences.cpp
+    src/native_gameplay_controls.cpp
     src/native_startup_story.cpp
     src/playable_joystick.cpp
     src/playable_joystick_calibration.cpp
@@ -280,7 +281,7 @@ foreach(executable IN LISTS stellar7_executables)
 endforeach()
 if(WIN32 AND STELLAR7_ENHANCED)
     add_custom_command(TARGET stellar7 POST_BUILD
-        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/windows/Play-safe.cmd" "$<TARGET_FILE_DIR:stellar7>/Play.cmd"
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/windows/Play-enhanced.cmd" "$<TARGET_FILE_DIR:stellar7>/Play.cmd"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/windows/Play-safe.cmd" "$<TARGET_FILE_DIR:stellar7>/Play-safe.cmd"
         COMMAND ${CMAKE_COMMAND} -E copy_if_different "${CMAKE_CURRENT_SOURCE_DIR}/windows/Play-gamepad.cmd" "$<TARGET_FILE_DIR:stellar7>/Play-gamepad.cmd")
 endif()

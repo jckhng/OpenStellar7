@@ -4,7 +4,7 @@
 
 namespace {
 constexpr unsigned usableId=42;
-bool connected=true;
+bool connected=true,usable=true;
 unsigned opened=0,closed=0;
 SDL_Joystick* device(unsigned id) {return reinterpret_cast<SDL_Joystick*>(static_cast<std::uintptr_t>(id));}
 auto fakeId(SDL_Joystick* value) {return static_cast<SDL_JoystickID>(reinterpret_cast<std::uintptr_t>(value));}
@@ -13,7 +13,7 @@ int fakeAxes(SDL_Joystick* value) {return fakeId(value)==usableId?2:1;}
 int fakeButtons(SDL_Joystick*) {return 2;}
 Sint16 fakeAxis(SDL_Joystick*,int axis) {return axis==0?-32768:32767;}
 int fakeCount() {return 2;}
-SDL_Joystick* fakeOpen(int index) {++opened;return device(index==1?usableId:17);}
+SDL_Joystick* fakeOpen(int index) {++opened;return index==1&&!usable?nullptr:device(index==1?usableId:17);}
 SDL_bool fakeConnected(SDL_Joystick*) {return connected?SDL_TRUE:SDL_FALSE;}
 Uint8 fakeButton(SDL_Joystick*,int) {return 0;}
 }
@@ -51,4 +51,17 @@ int main() {
         assert(sample.connected&&sample.buttons==0&&opened==4&&closed==3);
     }
     assert(closed==4);
+    {
+        usable=false;
+        sdlHost::Joystick joystick;
+        assert(!joystick.poll(true).connected);
+        const auto afterInitialScan=opened;
+        for(int poll=0;poll<500;++poll) {assert(!joystick.poll(true).connected);}
+        assert(opened==afterInitialScan);
+        usable=true;
+        SDL_Event added{};
+        added.type=SDL_JOYDEVICEADDED;
+        joystick.event(added);
+        assert(joystick.poll(true).connected);
+    }
 }

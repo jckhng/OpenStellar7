@@ -63,6 +63,8 @@ WorldModelGeometryInput worldModelGeometryInput(const GameplayAssets& assets, co
 enum class GameplaySystemAction {
     none=0, jump=1, activateSelected=2,
     shield=3, scanner=4, superPrimary=5, turbo=6, cycleSelected=7, decoy=8, bomb=9, preferences=10, calibrateJoystick=11,
+    zoom=12, pause=13, toggleSounds=14, toggleMusic=15, toggleAudio=16,
+    toggleMouse=17, toggleJoystick=18, abortMission=19, quit=20,
 };
 
 struct PlayableJumpState;
@@ -347,6 +349,10 @@ public:
     static GameplayModel fromNativeStartup() noexcept;
     static GameplayModel fromNativeStartup(std::int16_t detail);
     void synchronizePlayableDetail(std::int16_t detail);
+    std::int32_t mainViewScale() const noexcept {return std::int32_t{1} << mainViewProjectionShift_;}
+    void togglePlayableZoom() noexcept {mainViewProjectionShift_^=14;} //A20A:7 <-> 9.
+    void abortPlayableMission();
+    bool playableMissionAborted() const noexcept {return playableMissionAborted_;}
     std::array<CockpitIndicatorState, 3> resumePlayablePreferences(std::int16_t detail);
     PlayableModelDetail playableModelDetail(std::int16_t type) const noexcept;
     std::vector<PlayablePreferencesRadarActor> playablePreferencesRadarActors() const;
@@ -565,6 +571,8 @@ public:
     int level2CockpitIndicatorVelocity() const noexcept;
 
 private:
+    std::uint8_t mainViewProjectionShift_=7;
+    bool playableMissionAborted_=false;
     void recordDestruction(const Level1Entity& source,const FixedPosition& position,std::uint16_t event);
     std::vector<DestructionCue> destructions_;
     std::uint64_t destructionSerial_=0;

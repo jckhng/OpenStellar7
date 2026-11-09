@@ -3,6 +3,9 @@ Stellar 7 native reimplementation - SDL2 / Windows x64
 Extract the complete ZIP into a folder. Create a datafile subfolder beside
 stellar7.exe and copy your legally obtained original game .RES files there.
 Double-click Play.cmd. Resources are validated and read directly from datafile.
+On Windows this launcher uses software rendering without joystick/controller
+discovery. The title identifies Safe Mode. Keyboard and mouse remain enabled;
+saved joystick preferences are preserved but inactive in this mode.
 For another location, use Play.cmd --data-dir "C:\Original Game".
 No original game data is included. No network connection or download is needed.
 
@@ -22,17 +25,26 @@ not provided; calibration is session state.
 Menus: arrows select, press and release Enter to activate. Escape goes back in
 manual submenus and attract. Use EXIT or window close from the main menu.
 BEGIN starts the campaign. PREFS includes sound, music, difficulty, mouse,
-joystick, Story and graphic detail. Escape or F10 opens the in-game menu.
+joystick, Story and graphic detail. F10 opens in-game preferences.
+Escape asks to exit the mission. In Enhanced, F12 opens display and control
+options and Q also opens the quit confirmation.
 Default speed is 25 updates/second. Use +/- (or keypad +/-) to change speed;
 the window title shows the selected rate. This is a native pacing setting.
 
-Gameplay:
+Gameplay shortcuts:
   Arrows       turn / forward / reverse
   Space        fire
   Tab          cycle selected system
   Enter        activate selected system
   I E J B C S T  Decoy / Shield / Jump / Bomb / Scanner / Super Cannon / Turbo
-  Escape / F10 open the in-game menu
+  F10          in-game preferences
+  Z / P        4x zoom / pause (press and release again to resume)
+  F2           sound and music together; both Off if either was On
+  Alt+S / M    sounds / music independently
+  Alt+J / D    primary joystick / mouse preference
+  Escape       abort mission confirmation (defaults to No)
+  Alt+Q        quit confirmation (defaults to No)
+Use Up/Down then press and release Enter/Space in confirmation dialogs.
 
 Joystick: enable it in PREFS, then Alt+C in gameplay or a manual menu.
 Follow the upper-left, lower-right and center prompts. Arrows override axes.

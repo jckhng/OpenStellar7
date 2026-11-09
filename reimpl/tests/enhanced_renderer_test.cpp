@@ -56,6 +56,22 @@ int main() try {
     rejects([] {createEnhancedRenderer(nullptr);},"safe policy accepted an accelerated renderer");
     require(destroyed==1&&selected==0&&requestedFlags==SDL_RENDERER_SOFTWARE,
         "safe policy did not destroy the mismatched renderer");
+#ifdef _WIN32
+    environment("STELLAR7_SAFE_MODE","0");
+    environment("STELLAR7_GAMEPAD","0");
+    environment("STELLAR7_HOST_CONTROLLERS","");
+    environment("STELLAR7_HOST_RENDERER","");
+    environment("STELLAR7_XR","");
+    wrongRenderer=false;
+    configureEnhancedHost();
+    createEnhancedRenderer(nullptr);
+    require(selected==0&&requestedFlags==SDL_RENDERER_SOFTWARE,"normal Windows launch did not select software");
+    require(SDL_GetHintBoolean(SDL_HINT_XINPUT_ENABLED,SDL_FALSE),"normal Windows launch disabled XInput");
+    for(const auto* hint:{SDL_HINT_DIRECTINPUT_ENABLED,SDL_HINT_JOYSTICK_HIDAPI,
+                          SDL_HINT_JOYSTICK_RAWINPUT,SDL_HINT_JOYSTICK_WGI,SDL_HINT_FRAMEBUFFER_ACCELERATION}) {
+        require(!SDL_GetHintBoolean(hint,SDL_TRUE),"normal Windows launch enabled an unrestricted backend");
+    }
+#endif
 } catch(const std::exception& error) {
     std::cerr<<error.what()<<'\n';return 1;
 }

@@ -1,5 +1,6 @@
 #pragma once
 #include <SDL.h>
+#include "host_safety.hpp"
 #include <algorithm>
 #include <stdexcept>
 #include <string>
@@ -10,6 +11,21 @@ inline constexpr auto scanCount=SDL_NUM_SCANCODES;
 inline constexpr auto controlModifier=KMOD_CTRL,altModifier=KMOD_ALT,guiModifier=KMOD_GUI;
 inline void check(int result,const char* operation) {
     if(result<0) {throw std::runtime_error(std::string(operation)+": "+SDL_GetError());}
+}
+inline Uint32 initFlags() {
+    return SDL_INIT_VIDEO|SDL_INIT_AUDIO|(hostControllersEnabled()?SDL_INIT_JOYSTICK:0);
+}
+inline bool softwareRenderingRequested() {
+    const auto* renderer=std::getenv("STELLAR7_HOST_RENDERER");
+    return hostSafeMode()||(renderer&&std::strcmp(renderer,"software")==0);
+}
+inline void configureHost() {
+    if(!softwareRenderingRequested()) {return;}
+    // SDL's software surface can otherwise use a GPU-backed framebuffer.
+    if(SDL_SetHintWithPriority(SDL_HINT_FRAMEBUFFER_ACCELERATION,"0",SDL_HINT_OVERRIDE)!=SDL_TRUE
+        ||SDL_SetHintWithPriority(SDL_HINT_RENDER_DRIVER,"software",SDL_HINT_OVERRIDE)!=SDL_TRUE) {
+        throw std::runtime_error("Cannot enforce software-only SDL startup");
+    }
 }
 inline SDL_Scancode scan(const SDL_KeyboardEvent& event) {return event.keysym.scancode;}
 inline auto modifiers(const SDL_KeyboardEvent& event) {return event.keysym.mod;}
@@ -45,7 +61,21 @@ inline SDL_Window* createWindow(int width,int height) {
         SDL_WINDOW_RESIZABLE|SDL_WINDOW_ALLOW_HIGHDPI);
 }
 inline SDL_Renderer* createRenderer(SDL_Window* window) {
-    return SDL_CreateRenderer(window,-1,0);
+    if(!softwareRenderingRequested()) {return SDL_CreateRenderer(window,-1,0);}
+    const auto count=SDL_GetNumRenderDrivers();
+    for(int index=0;index<count;++index) {
+        SDL_RendererInfo info{};check(SDL_GetRenderDriverInfo(index,&info),"SDL_GetRenderDriverInfo");
+        if(std::strcmp(info.name,"software")!=0) {continue;}
+        auto* renderer=SDL_CreateRenderer(window,index,SDL_RENDERER_SOFTWARE);
+        if(!renderer) {return nullptr;}
+        if(SDL_GetRendererInfo(renderer,&info)!=0 || std::strcmp(info.name,"software")!=0
+            ||(info.flags&SDL_RENDERER_SOFTWARE)==0 || (info.flags&SDL_RENDERER_ACCELERATED)!=0) {
+            SDL_DestroyRenderer(renderer);
+            throw std::runtime_error("SDL renderer does not match software-only startup");
+        }
+        return renderer;
+    }
+    throw std::runtime_error("SDL software renderer is unavailable");
 }
 inline void configureRenderer(SDL_Renderer* renderer) {
     // Keep raw window mouse coordinates. SDL2's logical-size filter would scale

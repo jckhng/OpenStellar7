@@ -14,6 +14,7 @@ void GameplayModel::initializePlayableDifficulty(const CampaignDifficulty diffic
         throw std::invalid_argument("difficulty selection requires the actual fresh playable Begin owner");
     }
     runtimeDifficulty_=difficulty;
+    playableMissionAborted_=false;mainViewProjectionShift_=7;
     remainingContinues_=continues;
     level1_.systemStatusLevels_=charges;
 }
@@ -108,6 +109,15 @@ std::optional<PlayableHighscoreCaller> GameplayModel::playableHighscoreCaller() 
     return playableHighscoreContinuation_ ? std::optional{playableHighscoreContinuation_->caller} : std::nullopt;
 }
 
+void GameplayModel::abortPlayableMission() {
+    if(!playableCampaignFrames_ || (phase_!=GameplayPhase::level2 && phase_!=GameplayPhase::level3Native
+        && phase_!=GameplayPhase::playable && phase_!=GameplayPhase::level5)) {
+        throw std::invalid_argument("mission abort requires its retained ordinary campaign");
+    }
+    //A120 sets45D0;04A6 skips defeat Story,04D1 still checks the score.
+    playableMissionAborted_=true;phase_=GameplayPhase::campaignEnded;
+}
+
 void GameplayModel::beginPlayableHighscoreNameEntry() {
     if (!playableCampaignFrames_ || playableHighscoreContinuation_) {
         throw std::invalid_argument("playable score entry requires an unconsumed campaign caller");
@@ -118,9 +128,9 @@ void GameplayModel::beginPlayableHighscoreNameEntry() {
     } else if (phase_==GameplayPhase::endingReturn) {
         validateTitleReturn();
         caller=PlayableHighscoreCaller::endingTitle;
-    } else if (phase_==GameplayPhase::campaignEnded && failureFromLevel2_
+    } else if (phase_==GameplayPhase::campaignEnded && (playableMissionAborted_ || (failureFromLevel2_
         && (recoveredContinueDecision_==ContinueDecision::no || recoveredContinueDecision_==ContinueDecision::cancelled
-            || (remainingContinues_==0 && !recoveredContinueDecision_))) {
+            || (remainingContinues_==0 && !recoveredContinueDecision_))))) {
         caller=PlayableHighscoreCaller::gameOverTitle;
     } else {
         throw std::invalid_argument("playable score entry lost its330A caller");
@@ -155,7 +165,7 @@ void GameplayModel::finishPlayableTitleReturn() {
     }
     if (phase_==GameplayPhase::endingReturn) {
         validateTitleReturn();
-    } else if (phase_==GameplayPhase::campaignEnded && failureFromLevel2_) {
+    } else if (phase_==GameplayPhase::campaignEnded && (failureFromLevel2_ || playableMissionAborted_)) {
         //The actual parent publishes destruction RNG after330A returns.
     } else {
         throw std::invalid_argument("playable title requires completed ending or game over");
@@ -165,7 +175,7 @@ void GameplayModel::finishPlayableTitleReturn() {
             || (phase_==GameplayPhase::campaignEnded && playableHighscoreContinuation_->caller!=PlayableHighscoreCaller::gameOverTitle))) {
         throw std::invalid_argument("playable title lost its completed330A caller");
     }
-    if (phase_==GameplayPhase::campaignEnded) {level2Rng_=failureRng_;}
+    if (phase_==GameplayPhase::campaignEnded && !playableMissionAborted_) {level2Rng_=failureRng_;}
     playableHighscoreContinuation_.reset();
     phase_=GameplayPhase::nativeMenu;
     presentationFrame_=0;
@@ -179,6 +189,7 @@ void GameplayModel::preparePlayableMenuBegin(const CampaignDifficulty difficulty
     const auto charges=campaignInitialCharges(difficulty);
     const auto continues=campaignContinueBudget(difficulty);
     runtimeDifficulty_=difficulty;
+    playableMissionAborted_=false;mainViewProjectionShift_=7;
     remainingContinues_=continues;
     level1_.systemStatusLevels_=charges;
     level1_.score_=0;

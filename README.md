@@ -68,6 +68,13 @@ Arrows drive, Space fires, Tab cycles abilities and Enter activates one.
 F10 opens preferences. Enhanced adds W/A/D drive aliases and rebindable controls;
 F9 switches cockpit/chase, F12 opens native options, +/- changes simulation speed.
 
+In the Enhanced desktop briefing, use Page Up/Down to browse dossiers.
+Drag a visible model to turn and tilt it, right-drag to pan, and scroll to zoom.
+Double-click to reset, press Space to pause or resume rotation, or press Tab
+to expand the model. Escape returns from the expanded view to the dossier.
+The camera stays above the model. The Skimmer, Guardian and Warplink
+keep animating even when you pause rotation.
+
 Both SDL builds support Z (4x zoom), P (pause),
 F2 (both audio channels), Alt+S/M (sounds/music), Alt+J/D (joystick/mouse),
 and Alt+C (joystick calibration). Escape asks to abort the mission; Alt+Q asks

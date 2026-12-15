@@ -14,6 +14,7 @@
 #include "stellar7/deployment_prefix_work.hpp"
 #include "stellar7/playable_system_effects.hpp"
 #include "stellar7/native_pointer.hpp"
+#include "stellar7/native_menu_features.hpp"
 #include "stellar7/native_joystick.hpp"
 
 #include <array>
@@ -84,6 +85,7 @@ struct GameplayInput {
     std::optional<JoystickAxes> analog;
     GameplaySystemAction joystickAction=GameplaySystemAction::none;
     std::uint16_t sourceKey=0;
+    BriefingAction briefing=BriefingAction::none;
 };
 
 enum class Level2SightExecution { pending, rendered };
@@ -615,6 +617,7 @@ private:
     void initializeLevel3(std::uint32_t score = 2740) noexcept;
     void initializeLevel3FromCampaign() noexcept;
     enum class Level2Continuation { frameEntry, successReturn };
+    void startCampaignDamageFlash() noexcept;
     void advanceLevel2(const GameplayInput& input, Level2FrameRenderer* renderer = nullptr,
         Level2Continuation continuation = Level2Continuation::frameEntry);
     void prepareFirstLevel2SourceFrame(const GameplayInput& input, Level2FrameRenderer* renderer);

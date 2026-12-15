@@ -1,6 +1,7 @@
 #include "playable_menu_dialog.hpp"
 #include "playable_menu_pages.hpp"
 #include "briefing_strip.hpp"
+#include "world_presentation.hpp"
 #include "playable_pointer.hpp"
 
 #include <algorithm>
@@ -108,6 +109,13 @@ MenuDialogResult PlayableMenuDialog::advance(NativeMenuInput input,CockpitSettin
             :page_==PlayableMenuPage::briefing?briefingPointerHitBoxes():preferenceBoxes();
         detailEditing_=false;
         pressed_=pointerWidgetPoll(pressed_,boxes,pointerPosition(),PointerButton::cancel).pressed;
+        return MenuDialogResult::pending;
+    }
+    if(viewer_ && menuFeatures_==NativeMenuFeatures::enhancedMenus && input.briefing!=BriefingAction::none) {
+        pressed_.reset();
+        if(input.briefing==BriefingAction::previous && briefingPage_>0) { --briefingPage_; }
+        if(input.briefing==BriefingAction::next && briefingPage_+1<briefingPageCount) { ++briefingPage_; }
+        if(input.pointer && configuration.options[0]!=0) { pointerPosition_=sourcePointerPosition(input.pointer->position); }
         return MenuDialogResult::pending;
     }
     if(input.cancel&&backAvailable()) {
@@ -229,8 +237,11 @@ void PlayableMenuDialog::paint(IndexedPages& pages,const GameplayAssets& assets,
             saveFailed_?(layout_==PreferenceLayout::inGame?liveSaveFailureNotice:saveFailureNotice):notice_,back,layout_));
         pointer=preferencePointer(static_cast<PreferenceControl>(selection_),layout_);
     } else {
-        pages.apply(briefingShellEffects(assets.artGroups.at(0),assets.titleFont,back));
-        pages.apply(briefingTextEffects(text_,briefingPage_,assets.scoreFont,back));
+        // Keep the static dossier on the restored back page. The preview and buttons remain live.
+        if(menuFeatures_!=NativeMenuFeatures::enhancedMenus || paintedBriefingPage_!=briefingPage_) {
+            pages.apply(briefingShellEffects(assets.artGroups.at(0),assets.titleFont,back));
+            pages.apply(briefingTextEffects(text_,briefingPage_,assets.scoreFont,back));
+        }
         if(paintedBriefingPage_!=briefingPage_) {viewer_->select(briefingPage_,assets);paintedBriefingPage_=briefingPage_;}
         if(briefingPreview(briefingPage_)) {pages.apply(briefingStripEffects(viewer_->stripIndex(),assets,back));}
         pages.apply(viewer_->poll(assets,back));
@@ -252,6 +263,15 @@ const std::vector<PointerHitBox>& PlayableMenuDialog::preferenceBoxes() const {
         {109,77,17,14},{109,106,17,14},{109,135,17,14},
         {-100,-100,0,0},{-100,-100,0,0},{123,173,81,11}};
     return boxes;
+}
+
+std::shared_ptr<const WorldPresentation> PlayableMenuDialog::briefingPresentation() const {
+    if (!viewer_ || menuFeatures_!=NativeMenuFeatures::enhancedMenus || !WorldPresentationCapture::enabled()) {
+        return {};
+    }
+    auto scene=std::make_shared<WorldPresentation>();
+    scene->briefing=std::make_shared<BriefingSnapshot>(viewer_->snapshot(briefingPage_,pointerPosition()));
+    return scene;
 }
 
 ProjectedPoint PlayableMenuDialog::pointerPosition() const {

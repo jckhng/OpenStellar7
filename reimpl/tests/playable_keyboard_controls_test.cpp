@@ -14,15 +14,22 @@ void run(const std::filesystem::path& root) {
     RecoveredFrontend frontend(assets,art,decodeFrameCopyProfile(vga.at(0)),257,{},CampaignExecution::playable,
         NativePointerCapability::portablePointer,static_cast<NativeMenuFeatures>(static_cast<unsigned>(NativeMenuFeatures::fullGraphicDetail)
             |static_cast<unsigned>(NativeMenuFeatures::joystickControls)));
+    // Two idle polls put the first music callback inside the black palette upload.
+    constexpr unsigned idlePolls=2;
     unsigned polls=0;
     const NativeStartupMenuResourcesRun* preferences=nullptr;
     for(unsigned call=0;!frontend.session()&&call<10000;++call) {
         NativeMenuInput input;
-        if(frontend.startup().phase()==NativeStartupPhase::awaitingMenuDecision) {input.confirm=polls++==1;}
+        if(frontend.startup().phase()==NativeStartupPhase::awaitingMenuDecision) {input.confirm=polls++==idlePolls;}
         preferences=frontend.startup().recoveredMenuResources();
         frontend.advanceStartup(input);
     }
     requireCampaignComparison(frontend.session()!=nullptr,"keyboard test missed Begin");
+    const auto* loader=frontend.session()->recoveredLevel1Loader();
+    requireCampaignComparison(loader && loader->blackPalette
+        && loader->blackPalette->work.timing.total.elapsedCycles>120000
+        && loader->blackPalette->work.timing.callbacks.size()==1,
+        "Begin missed the music callback spanning the first retrace");
     for(unsigned i=0;i<3;++i) {frontend.advanceGameplay({});}
     const auto* owner=frontend.session();const auto* synth=&owner->synth();
     const auto poll=[&](GameplayInput input=GameplayInput{}) {
@@ -58,7 +65,58 @@ void run(const std::filesystem::path& root) {
     }
     key(0x2c);requireCampaignComparison(owner->model().mainViewScale()==128,"second Z failed to restore projection");
     key(0x2c);poll(); //Pause/return must retain zoom.
-    key(0x19);
+    const auto checkDialog=[&](const NativeSessionDelivery& delivery,std::string_view heading,
+        std::string_view selected,MenuWidgetState state=MenuWidgetState::released) {
+        const auto& pixels=delivery.presentations.back().indexed.pixels;
+        const auto& font=assets.titleFont;
+        const bool pause=selected=="CONTINUE";
+        const auto checkText=[&](std::string_view label,int x,int y,bool inset) {
+            // Composite the two DOS ink passes before checking overlapping glyph pixels.
+            std::array<std::uint8_t,320*7> mask{};
+            for(int pass=0;pass<=(inset?1:0);++pass) {
+                int left=x+pass;
+                for(const auto c:label) {
+                    const auto& glyph=font.glyphs.at(c-font.firstCharacter);
+                    for(int row=0;row<font.height;++row) {
+                        for(int col=0;col<glyph.width;++col) {
+                            if(glyph.pixels[row*glyph.width+col]) {
+                                mask[(row+pass)*320+left+col]=pass==0?128:156;
+                            }
+                        }
+                    }
+                    left+=glyph.width;
+                }
+            }
+            for(std::size_t i=0;i<mask.size();++i) {
+                if(mask[i] && !(pause && inset && i/320+y>=94 && i%320>=161 && i%320<177)) {
+                    requireCampaignComparison(pixels[320*y+i]==mask[i],"incorrect DOS dialog text position or ink");
+                }
+            }
+        };
+        checkText(heading,161-static_cast<int>(heading.size())*4,pause?65:45,false);
+        // On the two-button dialogs inspect the label clear of the cursor.
+        if(pause) {
+            checkText("CONTINUE",128,90,true);
+        } else if(selected=="YES") {
+            checkText("NO",152,114,true);
+        } else {
+            checkText("YES",148,70,true);
+        }
+        if(state==MenuWidgetState::pressed) {
+            const auto& side=assets.artGroups.at(0).at(11);
+            const int x=pause?110:114;
+            const int y=pause?90:selected=="YES"?77:108;
+            for(int row=0;row<side.height;++row) {
+                for(int col=0;col<side.width;++col) {
+                    const auto ink=side.pixels[row*side.width+col];
+                    if(ink) {
+                        requireCampaignComparison(pixels[(y+row)*320+x+col]==ink,"missing pressed dialog side");
+                    }
+                }
+            }
+        }
+    };
+    checkDialog(key(0x19),"GAME PAUSED","CONTINUE");
     requireCampaignComparison(owner->gameplayPaused(),"P has no modal consumer");
     const auto frozenTick=owner->model().level2LoopTick();
     const auto frozenRng=owner->model().level2Rng();
@@ -76,7 +134,8 @@ void run(const std::filesystem::path& root) {
     for(std::size_t i=0;i<frozenActors.size();++i) {
         requireCampaignComparison(test::campaignActorFields(frozenActors[i])==test::campaignActorFields(owner->model().level2Entities().at(i)),"pause mutated physical actor");
     }
-    poll(confirm);poll();requireCampaignComparison(!owner->gameplayPaused()&&owner->model().mainViewScale()==512,"pause lost zoom/return");
+    checkDialog(poll(confirm),"GAME PAUSED","CONTINUE",MenuWidgetState::pressed);
+    poll();requireCampaignComparison(!owner->gameplayPaused()&&owner->model().mainViewScale()==512,"pause lost zoom/return");
     poll();requireCampaignComparison(owner->model().level2LoopTick()==frozenTick+1,"pause lost adjacent frame");
     const auto setting=[&](std::size_t index) {return preferences->configuration.options.at(index);};
     const auto allocations=owner->synth().driverState().sequenceAllocations;
@@ -102,7 +161,7 @@ void run(const std::filesystem::path& root) {
     poll(confirm);poll();
     key(0x01);poll();GameplayInput cancel;cancel.exit=true;poll(cancel);
     requireCampaignComparison(!owner->gameplayControlDialogActive()&&!owner->model().playableMissionAborted(),"Escape cancellation aborted mission");
-    key(0x10,true);poll();poll(cancel);requireCampaignComparison(!owner->gameplayControlDialogActive(),"quit cancellation stuck");
+    checkDialog(key(0x10,true),"QUIT TO DOS?","NO");poll();poll(cancel);requireCampaignComparison(!owner->gameplayControlDialogActive(),"quit cancellation stuck");
     const auto opening=key(0x01);
     const auto checkCursor=[&](const NativeSessionDelivery& delivery,const int x,const int y) {
         const auto& sprite=assets.artGroups.at(0).at(0);
@@ -116,12 +175,15 @@ void run(const std::filesystem::path& root) {
             }
         }
     };
+    checkDialog(opening,"EXIT THIS MISSION?","NO");
     checkCursor(opening,161,118);
     poll();
     GameplayInput selectYes;selectYes.forward=true;
-    checkCursor(poll(selectYes),161,74);
+    const auto yes=poll(selectYes);
+    checkDialog(yes,"EXIT THIS MISSION?","YES");
+    checkCursor(yes,161,74);
     poll();checkCursor(poll(selectYes),161,118);
-    poll();poll(confirm);poll();
+    poll();checkDialog(poll(confirm),"EXIT THIS MISSION?","NO",MenuWidgetState::pressed);poll();
     requireCampaignComparison(!owner->model().playableMissionAborted()&&!owner->gameplayControlDialogActive(),"abort confirmation did not default to NO");
     key(0x20,true); // Enable mouse for the modal cursor and click route.
     const auto mouseOpening=key(0x01);
@@ -144,7 +206,8 @@ void run(const std::filesystem::path& root) {
     requireCampaignComparison(owner->model().phase()==GameplayPhase::playable&&owner->model().mainViewScale()==128
         &&!owner->model().playableMissionAborted(),"new Begin retained abort/zoom or failed to start");
     poll();poll();
-    key(0x10,true);poll();poll(up);poll();poll(confirm);
+    key(0x10,true);poll();poll(up);poll();
+    checkDialog(poll(confirm),"QUIT TO DOS?","YES",MenuWidgetState::pressed);
     requireCampaignComparison(poll().exitRequested,"confirmed AltQ did not request orderly host exit");
     std::cout<<"Gameplay keyboard control integration PASS\n";
 }

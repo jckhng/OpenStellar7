@@ -1,6 +1,7 @@
 #include "playable_joystick_calibration.hpp"
 #include "stellar7/indexed_render.hpp"
 #include "stellar7/ui_fill_work.hpp"
+#include "stellar7/ui_panel_work.hpp"
 #include "stellar7/ui_text_work.hpp"
 
 #include <array>
@@ -13,7 +14,7 @@ constexpr std::uint16_t releaseDebounceRawIrqs=10; //88DB stores1DC1 before6638.
 constexpr Viewport display{0,319,0,199};
 constexpr CockpitCopyRegion calibrationPanel{64,68,193,35}; //8586:85-(35>>1).
 constexpr CockpitCopyRegion innerPanel{78,78,165,16};
-constexpr std::uint8_t panelFill=156,edgeLight=147,edgeDark=128,edgeInner=135;
+constexpr std::uint8_t panelFill=156;
 constexpr std::uint8_t textColor=128; //8586:12F7 ->1FD0.
 constexpr std::array<std::string_view,3> prompts{
     "MOVE STICK TO UPPER LEFT","MOVE STICK TO LOWER RIGHT","CENTER JOYSTICK"}; //DS14C0/14EA/1515.
@@ -31,14 +32,9 @@ std::vector<IndexedPageEffect> panel(const std::vector<IndexedBitmap>& art,const
     const std::string_view title,const std::uint16_t page) {
     if(art.size()<=12) {throw std::invalid_argument("joystick prompt requires source STELART panel12");}
     auto effects=dialogPanelPageEffects(art.at(12),calibrationPanel,page);
-    const auto fill=[&](const CockpitCopyRegion region,const std::uint8_t color) {
-        append(effects,uiFillOperations(region,color,page).effects);
-    };
-    fill(innerPanel,panelFill); //8586:8683 calls2E25.
-    fill({78,78,165,1},edgeLight);fill({242,78,1,16},edgeLight); //5642 outer top/right.
-    fill({78,78,1,16},edgeDark);fill({78,93,165,1},edgeDark);
-    fill({79,79,163,1},edgeLight);fill({79,79,1,14},edgeLight);
-    fill({241,79,1,14},edgeInner);fill({79,92,163,1},edgeInner);
+    constexpr UiPanelColors colors{{147,141,135,128,135,141,147},147,135,128};
+    append(effects,uiFillOperations(innerPanel,panelFill,page).effects);
+    append(effects,uiBevelOperations(innerPanel,colors,page).effects);
     //4A5B..4A6E/4C06 returns0 without pixels when the layout glyph is absent.
     const auto discriminator=static_cast<unsigned char>('x');
     const bool absentDiscriminator=title=="x"&&(discriminator<primary.firstCharacter

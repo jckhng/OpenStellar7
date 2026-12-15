@@ -129,7 +129,9 @@ NativeSessionDelivery NativeGameplaySession::initializeRecoveredLevel1(const std
     phase = nativeMusic ? playableStartupLevel1Preparation(phase,prepared)
         : level1MusicActivationPhase(phase,prepared);
     qualify(beforePalette);
-    const auto blackTiming = paletteClockTiming(phase,palette,black,workHorizon);
+    const auto blackHorizon=level1LoaderPaletteProgram(phase) || playableStartupProgram(phase)
+        ? 2*workHorizon : workHorizon;
+    const auto blackTiming = paletteClockTiming(phase,palette,black,blackHorizon);
     phase = blackTiming.timing.phase;
     qualify(afterPalette);
     if (nativeMusic) {
@@ -172,7 +174,7 @@ NativeSessionDelivery NativeGameplaySession::initializeRecoveredLevel1(const std
         for (auto& work : music.work) { append(std::move(work)); }
     }
     render(beforePalette);
-    auto uploaded = clock_.renderPalette(phase,palette,black,workHorizon);
+    auto uploaded = clock_.renderPalette(phase,palette,black,blackHorizon);
     palette = uploaded.state;
     append(uploaded.work);
     run.blackPalette = std::move(uploaded);

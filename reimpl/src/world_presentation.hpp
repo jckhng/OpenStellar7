@@ -36,6 +36,7 @@ struct PresentationDraw {
     std::vector<PresentationPatch> patches;
     std::optional<PresentationFace> face;
 };
+struct BriefingSnapshot;
 struct WorldPresentation {
     std::vector<std::uint8_t> base,source;
     std::vector<PresentationDraw> draws;
@@ -46,6 +47,7 @@ struct WorldPresentation {
     std::uint64_t worldTick=0;
     ChaseOptions camera;
     std::shared_ptr<const SpatialScene> spatial;
+    std::shared_ptr<const BriefingSnapshot> briefing;
 };
 
 // Opt-in on the calling thread. Capturing observes the existing renderer once.

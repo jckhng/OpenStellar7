@@ -20,7 +20,9 @@ constexpr std::int16_t maximumYawStep = 2560;
 constexpr std::int16_t referenceType = 24;
 constexpr std::uint8_t referenceDelay = 5;
 
-const Model3d& modelFor(const GameplayAssets& assets, const std::int16_t type) {
+}
+
+const Model3d& briefingModel(const GameplayAssets& assets, const std::int16_t type) {
     if (type == 44 && !assets.campaignLevels.empty() && !assets.campaignLevels[0].models.empty()) {
         return assets.campaignLevels[0].models[0];
     }
@@ -30,6 +32,7 @@ const Model3d& modelFor(const GameplayAssets& assets, const std::int16_t type) {
     throw std::invalid_argument("briefing preview requires its real shared or Level1 local model");
 }
 
+namespace {
 WorldModelSetupWork setupPixels(const Model3d& model, const Level1Entity& actor, const PlayableModelDetail detail) {
     if (model.lods.empty() || model.scaleShift != 0
         || model.origin != std::array<std::int16_t, 3>{}) {
@@ -85,7 +88,7 @@ WorldModelSetupWork setupPixels(const Model3d& model, const Level1Entity& actor,
 void draw(std::vector<IndexedPageEffect>& effects, const GameplayAssets& assets,
     const Level1Entity& actor, const std::vector<std::uint8_t>& selectors, const std::uint16_t page,
     const PlayableModelDetail sharedDetail) {
-    const auto& model = modelFor(assets, actor.type);
+    const auto& model = briefingModel(assets, actor.type);
     const auto setup = setupPixels(model, actor, actor.type < 44 ? sharedDetail : PlayableModelDetail{});
     auto input = worldModelGeometryInput(assets, setup, actor.position, PolygonClipMode::Enabled);
     input.animationSelectors = selectors;
@@ -137,7 +140,7 @@ BriefingViewer::BriefingViewer(const GameplayAssets& assets, const PlayableModel
     reference_.type = referenceType;
     reference_.position = {0, 6000, -200};
     reference_.yawVelocity = sourceYawStep;
-    const auto& model = modelFor(assets, referenceType);
+    const auto& model = briefingModel(assets, referenceType);
     reference_.collisionRadius = model.collisionRadius;
     referenceSelectors_.assign(model.flags, 0); //3956 zero-filled allocation.
 }
@@ -170,7 +173,7 @@ void BriefingViewer::select(const std::size_t textPage, const GameplayAssets& as
     default: break;
     }
     if (staged.type != 250) {
-        staged.collisionRadius = modelFor(assets, staged.type).collisionRadius;
+        staged.collisionRadius = briefingModel(assets, staged.type).collisionRadius;
         if (staged.type == 31) {
             staged.collisionRadius *= 2;
         }
@@ -231,13 +234,13 @@ std::vector<IndexedPageEffect> BriefingViewer::poll(const GameplayAssets& assets
     std::vector<IndexedPageEffect> effects;
     if (staged.actor_.type != 250) {
         const auto selectors = staged.preview_->model == 0 || staged.preview_->model == 31
-            ? std::vector<std::uint8_t>{} : std::vector<std::uint8_t>(modelFor(assets, staged.actor_.type).flags, 0);
+            ? std::vector<std::uint8_t>{} : std::vector<std::uint8_t>(briefingModel(assets, staged.actor_.type).flags, 0);
         draw(effects, assets, staged.actor_, selectors, page, staged.sharedDetail_);
     }
     if (staged.actor_.type == 31) {
         draw(effects, assets, staged.reference_, staged.referenceSelectors_, page, staged.sharedDetail_);
         if (staged.referenceWait_ == 0) {
-            const auto& limits = modelFor(assets, referenceType).animationLimits;
+            const auto& limits = briefingModel(assets, referenceType).animationLimits;
             if (limits.size() != staged.referenceSelectors_.size()) {
                 throw std::invalid_argument("briefing reference model requires its source animation limits");
             }
@@ -256,5 +259,8 @@ std::vector<IndexedPageEffect> BriefingViewer::poll(const GameplayAssets& assets
     }
     *this = std::move(staged);
     return effects;
+}
+BriefingSnapshot BriefingViewer::snapshot(std::size_t page, ProjectedPoint cursor) const {
+    return {page,actor_.type,actor_.yaw,actor_.yawVelocity,actor_.position.y,stripIndex_,referenceSelectors_,cursor};
 }
 } // namespace stellar7

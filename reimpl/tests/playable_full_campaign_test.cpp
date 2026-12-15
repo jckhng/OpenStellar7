@@ -15,17 +15,18 @@ struct CampaignRoute {
     unsigned calls;
     unsigned deaths;
     unsigned shields;
+    unsigned decoys;
 };
 
 CampaignRoute campaignRoute(const std::string_view name) {
     if (name == "easy") {
-        return {CampaignDifficulty::easy, 27733, 2, 3};
+        return {CampaignDifficulty::easy, 23438, 2, 3, 3};
     }
     if (name == "standard") {
-        return {CampaignDifficulty::standard, 28752, 0, 1};
+        return {CampaignDifficulty::standard, 29606, 0, 1, 3};
     }
     if (name == "hard") {
-        return {CampaignDifficulty::hard, 37512, 0, 0};
+        return {CampaignDifficulty::hard, 32027, 0, 3, 6};
     }
     throw std::invalid_argument("difficulty must be easy, standard or hard");
 }
@@ -281,7 +282,7 @@ void run(const std::filesystem::path& root, const std::vector<InputRun>& inputs,
         }
     }
     requireCampaignComparison(visited == allLevels && ending && hall && title && restarted && newFrames == 2
-        && deaths == route.deaths && retries == route.deaths && shields == route.shields && decoys == 3,
+        && deaths == route.deaths && retries == route.deaths && shields == route.shields && decoys == route.decoys,
         "campaign route coverage changed");
     const std::array<std::uint64_t, 6> actual{a->elapsedSamples(), observations.state.value(), observations.pixels.value(),
         observations.audio.value(), observations.events.value(), observations.projectiles.value()};

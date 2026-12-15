@@ -138,6 +138,7 @@ void graphics(const GameplayAssets& assets) {
     for(const auto point:{JoystickCalibrationPoint::upperLeft,JoystickCalibrationPoint::lowerRight,JoystickCalibrationPoint::center}) {
         pixels.apply(joystickCalibrationPageEffects(assets.artGroups.at(0),assets.titleFont,assets.scoreFont,point,page));
         const auto drawn=pixels.snapshot(page);REQUIRE(drawn!=previous&&drawn[0]==0&&drawn[199*320+319]==0);
+        REQUIRE(drawn[84*320+79]==135&&drawn[84*320+241]==147);
         previous=drawn;
     }
     pixels.apply(joystickDisabledPageEffects(assets.artGroups.at(0),assets.titleFont,page));REQUIRE(pixels.snapshot(page)!=previous);

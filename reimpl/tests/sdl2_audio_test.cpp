@@ -80,6 +80,25 @@ int main() {
         audio.service([] {return false;});assert(!audio.waitForInput());
         audio.service({});assert(audio.drain());
     }
+    // The installer delivers less than two callbacks before decoding the first screen.
+    played.clear();resumed=false;
+    {
+        Audio audio;
+        assert(audio.submit(std::vector<std::int16_t>(Audio::packet + 1,5)));
+        assert(!resumed && audio.waitForInput());
+        assert(audio.submit(std::vector<std::int16_t>(Audio::inputLead - Audio::packet - 1,7)));
+        assert(resumed && audio.drain());
+        assert(played.size() >= Audio::inputLead && played.front()==5 && played[Audio::inputLead-1]==7);
+    }
+    // The extra intro reserve drains before sampling the first interactive input.
+    played.clear();resumed=false;
+    {
+        Audio audio;
+        assert(audio.submit(std::vector<std::int16_t>(Audio::maximumQueued,9)));
+        assert(audio.waitForIntro() && audio.consumed()==Audio::packet);
+        assert(audio.waitForInput() && audio.submitted()-audio.consumed()==Audio::inputLead);
+        assert(audio.drain());
+    }
     // Partial callbacks/ring wrap retain PCM order; silence cannot advance source time.
     played.clear();resumed=false;
     {

@@ -9,6 +9,7 @@
 #include "gameplay_controls.hpp"
 #ifdef STELLAR7_ENHANCED
 #include "enhanced_sdl.hpp"
+#include "briefing_inspector.hpp"
 #include "destruction_audio.hpp"
 #include "world_presentation.hpp"
 #include "enhanced_runtime.hpp"
@@ -89,6 +90,7 @@ public:
         if(options.startAtLevel2||options.startAtLevel3) {throw std::invalid_argument("SDL playable entry requires actual cold startup");}
         if(!options.inputRecordingPath.empty()) {throw std::invalid_argument("SDL native input recording is not yet supported");}
 #ifdef STELLAR7_ENHANCED
+        briefingAssets_=&assets;
         auto path=options.nativeOptionsPath;
         if(path.empty()) {
             const std::unique_ptr<char,decltype(&SDL_free)> directory(SDL_GetPrefPath("dos-re-harness","Stellar7Enhanced"),SDL_free);
@@ -162,12 +164,15 @@ public:
     }
     ~SdlGameplay() {
 #ifdef STELLAR7_ENHANCED
+        if(enhancedHostDiagnosticsEnabled()) {traceMenuAudio(false);}
         if(enhanced_&&window_) {enhanced_->save(window_.get());}
 #endif
         if(window_) {sdlHost::stopText(window_.get());}
     }
     int run() {
-        while(service()&&audio_.waitForInput()) {
+        while(service()) {
+            const bool intro=!frontend_->session() && !mainMenu();
+            if (!(intro ? audio_.waitForIntro() : audio_.waitForInput())) { break; }
 #ifdef STELLAR7_ENHANCED
             auto geometry=gl_?PresentationGeometry::spatial:PresentationGeometry::projected;
 #ifdef STELLAR7_OPENXR_HOST
@@ -312,6 +317,8 @@ private:
     void clearInput() {
 #ifdef STELLAR7_ENHANCED
         if(enhanced_) {enhanced_->cancel();}
+        inspector_.cancel();
+        briefingAction_=BriefingAction::none;
 #endif
         keys_.clear();primary_.clear();secondary_.clear();sourceKeys_.clear();systemActions_.clear();continueScans_.clear();
         nameCharacters_.clear();presentationKey_=false;presentationEscape_=false;calibrationRequested_=false;
@@ -411,6 +418,70 @@ private:
         }
         if(session&&session->model().phase()==GameplayPhase::highscoreNameEntry&&key==SDL_SCANCODE_BACKSPACE) {nameCharacters_.push_back(8);}
     }
+#ifdef STELLAR7_ENHANCED
+    void traceMenuAudio(bool menu) {
+        if(menu && !menuAudioStart_) {
+            menuAudioStart_=audio_.missingSamples();
+        } else if(!menu && menuAudioStart_) {
+            enhancedHostTrace(("desktop menu missing audio samples="+
+                std::to_string(audio_.missingSamples()-*menuAudioStart_)).c_str());
+            menuAudioStart_.reset();
+        }
+    }
+    bool desktopMenu() const {
+#ifdef STELLAR7_OPENXR_HOST
+        if (xr_) { return false; }
+#endif
+        return mainMenu() && !attract() && !frontend_->joystickCalibrationActive() && !enhanced_->panelOpen();
+    }
+    bool briefingVisible() const {
+        return lastFrame_ && lastFrame_->presentation && lastFrame_->presentation->briefing && desktopMenu();
+    }
+    BriefingAction briefingInput() {
+        const auto action=std::exchange(briefingAction_,BriefingAction::none);
+        if (!briefingVisible()) { return BriefingAction::none; }
+        if (action!=BriefingAction::none) { return action; }
+        return inspector_.expanded() || inspector_.dragging() ? BriefingAction::inspecting : BriefingAction::none;
+    }
+    bool briefingKey(const SDL_KeyboardEvent& event) {
+        const auto key=sdlHost::scan(event);
+        if (key==SDL_SCANCODE_PAGEUP || key==SDL_SCANCODE_PAGEDOWN) {
+            if (!event.repeat) {
+                briefingAction_=key==SDL_SCANCODE_PAGEUP ? BriefingAction::previous : BriefingAction::next;
+            }
+            return true;
+        }
+        if (!inspector_.active()) { return false; }
+        if (key==SDL_SCANCODE_TAB || (key==SDL_SCANCODE_ESCAPE && inspector_.expanded())) {
+            if (!event.repeat) { inspector_.toggleExpanded(); }
+        } else if (key==SDL_SCANCODE_SPACE) {
+            if (!event.repeat) { inspector_.toggleRotation(); }
+        } else { return false; }
+        redrawRequested_=true;
+        return true;
+    }
+    bool briefingPointer(const SDL_Event& event, float x, float y) {
+        if (!inspector_.active() || !briefingVisible()) { return false; }
+        if (event.type==SDL_MOUSEMOTION) {
+            if (inspector_.dragging()) { inspector_.move(x,y); }
+            return inspector_.dragging();
+        }
+        if (event.type==SDL_MOUSEBUTTONUP) {
+            if (!inspector_.dragging()) { return false; }
+            inspector_.release();
+            return true;
+        }
+        if (!inspector_.contains(x,y)) { return false; }
+        if (event.button.button==SDL_BUTTON_LEFT) {
+            if (inspector_.expandHit(x,y)) { inspector_.toggleExpanded(); }
+            else if (event.button.clicks>=2) { inspector_.reset(); }
+            else { inspector_.begin(BriefingInspector::Drag::orbit,x,y); }
+        } else if (event.button.button==SDL_BUTTON_RIGHT) {
+            inspector_.begin(BriefingInspector::Drag::pan,x,y);
+        }
+        return true;
+    }
+#endif
     void event(SDL_Event value) {
 #ifdef STELLAR7_OPENXR_HOST
         if(xr_&&value.type==SDL_WINDOWEVENT&&value.window.windowID!=SDL_GetWindowID(window_.get())) {return;}
@@ -449,6 +520,24 @@ private:
 #endif
         if(kind==EventKind::joystickDown||kind==EventKind::joystickUp) {if(focused_&&joystickEnabled()) {joystick_.event(value);}return;}
         if(!focused_) {return;}
+#ifdef STELLAR7_ENHANCED
+        if (kind==EventKind::keyDown && briefingVisible() && briefingKey(value.key)) { return; }
+        if (value.type==SDL_MOUSEWHEEL && inspector_.active() && briefingVisible()) {
+            int mouseX=0,mouseY=0;
+            SDL_GetMouseState(&mouseX,&mouseY);
+            float x=static_cast<float>(mouseX),y=static_cast<float>(mouseY);
+            enhanced_->pointer(window_.get(),renderer_.get(),x,y);
+            if (inspector_.contains(x,y)) {
+                double steps=value.wheel.y;
+#if SDL_VERSION_ATLEAST(2,0,18)
+                if (value.wheel.preciseY!=0) { steps=value.wheel.preciseY; }
+#endif
+                inspector_.wheel(value.wheel.direction==SDL_MOUSEWHEEL_FLIPPED ? -steps : steps);
+                redrawRequested_=true;
+            }
+            return;
+        }
+#endif
         if(kind==EventKind::keyDown) {keyDown(value.key);return;}
         if(kind==EventKind::keyUp) {keys_.transition(sdlHost::scan(value.key),false);return;}
         if(kind==EventKind::text) {
@@ -458,6 +547,9 @@ private:
             }return;
         }
         if(kind==EventKind::mouseLeave) {
+#ifdef STELLAR7_ENHANCED
+            inspector_.cancel();
+#endif
             pointerCancelled_=true;pointerCancelPending_=true;primary_.clear();secondary_.clear();mouseArmed_=false;return;
         }
         if(kind==EventKind::mouseMotion||kind==EventKind::mouseDown||kind==EventKind::mouseUp) {
@@ -472,6 +564,10 @@ private:
             const bool wasCancelled=pointerCancelled_;
             pointerCancelled_=x<0||x>=sourceWidth||y<0||y>=sourceHeight;
             pointerPosition_={static_cast<std::int16_t>(std::clamp(x,0.0f,319.0f)),static_cast<std::int16_t>(std::clamp(y,0.0f,199.0f))};
+#ifdef STELLAR7_ENHANCED
+            if (pointerCancelled_) { inspector_.cancel(); }
+            else if (briefingPointer(value,x,y)) { redrawRequested_=true;return; }
+#endif
             if(pointerCancelled_) {pointerCancelPending_=pointerCancelPending_||!wasCancelled;primary_.clear();secondary_.clear();mouseArmed_=false;return;}
             if(kind==EventKind::mouseDown||kind==EventKind::mouseUp) {
                 const bool down=kind==EventKind::mouseDown;
@@ -530,10 +626,18 @@ private:
         }
 #endif
         const auto cursor=audio_.presentationEstimate();
+#ifdef STELLAR7_ENHANCED
+        // On slow displays a menu repaint can consume several callbacks. Coalesce
+        // overdue frames until the producer has refilled, even at source display rate.
+        constexpr auto menuReserve=sdlHost::Audio::inputLead-sdlHost::Audio::packet;
+        const bool menu=desktopMenu();
+        if(menu!=menuAudioStart_.has_value() && enhancedHostDiagnosticsEnabled()) {traceMenuAudio(menu);}
+        const bool refill=menu && audio_.submitted()-audio_.consumed()<menuReserve;
+#endif
         while(!presentations_.empty()&&presentations_.front().sampleEnd<=cursor) {
 #ifdef STELLAR7_ENHANCED
             lastSourceSample_=presentations_.front().sampleEnd;
-            if(enhanced_->options().presentationRate!=0) {
+            if(menu || enhanced_->options().presentationRate!=0) {
                 lastFrame_=presentations_.front().indexed;redrawRequested_=true;
             } else {present(presentations_.front().indexed);}
             presentations_.pop_front();
@@ -542,6 +646,7 @@ private:
 #endif
         }
 #ifdef STELLAR7_ENHANCED
+        if (refill) { return running_; }
         const auto now=SDL_GetPerformanceCounter(),frequency=SDL_GetPerformanceFrequency();
         if(cursor!=displayCursor_) {displayCursor_=cursor;displayCursorTick_=now;}
         const auto rate=enhanced_->options().presentationRate;
@@ -607,6 +712,9 @@ private:
             } else {presentationKey_=false;presentationEscape_=false;}
             if(frontend_->joystickCalibrationActive()) {input.cancel=false;input.confirm=input.confirm||held(SDL_SCANCODE_SPACE);}
             input.pointer=pointer();
+#ifdef STELLAR7_ENHANCED
+            input.briefing=briefingInput();
+#endif
         }
         return input;
     }
@@ -641,6 +749,9 @@ private:
         } else {presentationKey_=false;presentationEscape_=false;}
         if(calibration) {input.exit=false;}
         if(isModal) {input.pointer=pointer();}
+#ifdef STELLAR7_ENHANCED
+        if (phase==GameplayPhase::nativeMenu) { input.briefing=briefingInput(); }
+#endif
         input.joystick=joystick;input.sourceKey=sourceKey;
         if(frontend_->session()->gameplayPaused()) {input.confirm=input.confirm||held(SDL_SCANCODE_P);}
         if(input.systemAction==GameplaySystemAction::none&&(ordinary(phase)||phase==GameplayPhase::nativeMenu)
@@ -737,6 +848,19 @@ private:
         const EnhancedHostOperation rendering("render frame");
         const unsigned scale=enhanced_->panelOpen()?1:enhanced_->options().renderScale;
         const int width=sourceWidth*scale,height=sourceHeight*scale;
+        const auto renderBitmap=[&](EnhancedView view) {
+            auto output=renderWorldPresentation(frame,scale,next,fraction,view);
+            if (frame.presentation && frame.presentation->briefing && desktopMenu()) {
+                const auto& snapshot=*frame.presentation->briefing;
+                const auto now=SDL_GetPerformanceCounter();
+                inspector_.select(snapshot);
+                inspector_.advance(double(now-inspectorTick_)/SDL_GetPerformanceFrequency());
+                inspectorTick_=now;
+                const auto cursor=pointerCancelled_ ? snapshot.cursor : pointerPosition_;
+                inspector_.render(output,frame,*briefingAssets_,snapshot,scale,cursor);
+            } else if (inspector_.active()) { inspector_={}; }
+            return output;
+        };
         if(gl_) {
             int outputWidth=0,outputHeight=0;SDL_GL_GetDrawableSize(window_.get(),&outputWidth,&outputHeight);
             const auto bounds=enhanced_->viewport(nullptr,window_.get());
@@ -751,7 +875,7 @@ private:
                     enhanced_->options().scene,target,scale);
             } else {
                 const auto pixels=enhanced_->panelOpen()?std::vector<std::uint32_t>(pixels_.begin(),pixels_.end())
-                    :renderWorldPresentation(frame,scale,next,fraction,chase?EnhancedView::chase:EnhancedView::cockpit);
+                    :renderBitmap(chase?EnhancedView::chase:EnhancedView::cockpit);
                 gl_->bitmap(pixels,width,height,target);
             }
             gl_->swap();lastFrame_=frame;return;
@@ -773,7 +897,7 @@ private:
             const auto pixels=enhancedHostCall("CPU world/bitmap raster",[&] {
                 const auto view=frontend_->session()&&ordinary(frontend_->session()->model().phase())&&!modal()
                     ?enhanced_->view():EnhancedView::cockpit;
-                return renderWorldPresentation(frame,scale,next,fraction,view);
+                return renderBitmap(view);
             });
             check(enhancedHostCall("SDL_UpdateTexture",[&] {
                 return SDL_UpdateTexture(texture_.get(),nullptr,pixels.data(),width*sizeof(std::uint32_t));
@@ -801,6 +925,12 @@ private:
         lastFrame_=frame;
     }
     void title() {
+#ifdef STELLAR7_ENHANCED
+        if (briefingVisible() && inspector_.active()) {
+            sdlHost::setTitle(window_.get(),"Stellar 7 Enhanced | Drag: Turn | Right drag: Pan | Wheel: Zoom | Double click: Reset | Space: Spin | Tab: Expand | PgUp/PgDn: Browse");
+            return;
+        }
+#endif
         const auto speed=pacer_.rate()==0?std::string("Native"):std::to_string(pacer_.rate())+" updates/s";
         const std::string text=std::string(
 #ifdef STELLAR7_ENHANCED
@@ -822,6 +952,10 @@ private:
     std::unique_ptr<SDL_Texture,decltype(&SDL_DestroyTexture)> texture_{nullptr,SDL_DestroyTexture};
 #ifdef STELLAR7_ENHANCED
     std::unique_ptr<EnhancedSdl> enhanced_;
+    const GameplayAssets* briefingAssets_=nullptr;
+    BriefingInspector inspector_;
+    BriefingAction briefingAction_=BriefingAction::none;
+    Uint64 inspectorTick_=0;
     std::unique_ptr<GlSdlPresenter> gl_;
 #ifdef STELLAR7_OPENXR_HOST
     std::unique_ptr<OpenXrSdlHost> xr_;
@@ -831,6 +965,7 @@ private:
     int textureWidth_=sourceWidth,textureHeight_=sourceHeight;
     std::uint64_t lastSourceSample_=0,nextPresentTick_=0,displayCursor_=0,displayCursorTick_=0;
     unsigned lastDisplayRate_=0;
+    std::optional<std::uint64_t> menuAudioStart_;
 #endif
     sdlHost::Joystick joystick_;
     std::unique_ptr<RecoveredFrontend> frontend_;

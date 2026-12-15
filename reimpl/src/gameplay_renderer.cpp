@@ -1,5 +1,6 @@
 #include "stellar7/gameplay.hpp"
 #include "gameplay_render_support.hpp"
+#include "model_projection.hpp"
 #include "failure_page.hpp"
 #include "playable_detail.hpp"
 #include "failure_effect_age.hpp"
@@ -36,6 +37,8 @@ constexpr float nativeEnergyStrokeWidth=1;
 constexpr int width = 320;
 constexpr int height = 200;
 constexpr std::uint8_t transparentIndex = 0;
+// 4D3D indexes DS:0732 by level before adding the depth bucket.
+constexpr std::array<std::size_t, 7> firstGroundMarker{7, 15, 23, 31, 7, 7, 7};
 constexpr std::array<std::array<std::uint8_t, 2>, 7> campaignBackgroundColors{{
     {233, 246}, {64, 78}, {168, 203}, {159, 59}, {169, 47}, {112, 218}, {254, 218}
 }};
@@ -368,128 +371,6 @@ ProjectedPoint projectedPosition(
     return projectToViewport(local, view);
 }
 
-std::int32_t extractModelQ14(const std::int64_t value) {
-    const auto quotient = value / 0x4000;
-    const auto remainder = value % 0x4000;
-    return static_cast<std::int32_t>(
-        quotient - (value < 0 && remainder != 0 ? 1 : 0)
-    );
-}
-
-FixedPosition transformModelVertex(
-    const std::array<std::int16_t, 3>& vertex,
-    const FixedMatrixQ14& matrix
-) {
-    std::array<std::int32_t, 3> transformed{};
-    for (std::size_t output = 0; output < transformed.size(); ++output) {
-        std::int64_t sum = 0;
-        for (std::size_t input = 0; input < vertex.size(); ++input) {
-            sum += static_cast<std::int64_t>(vertex[input])
-                * matrix.values[output + input * 3];
-        }
-        transformed[output] = extractModelQ14(sum);
-    }
-    return {transformed[0], transformed[1], transformed[2]};
-}
-
-constexpr std::array<std::uint8_t, 256> level1ShadeLevels{{
-    0, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 4, 4, 0, 0, 8, 6, 0, 0, 4, 0, 0, 0,
-    0, 0, 0, 0, 4, 0, 0, 0, 8, 0, 0, 0, 4, 0, 0, 0,
-    0, 0, 0, 0, 4, 0, 0, 0, 8, 0, 0, 0, 4, 0, 0, 0,
-    0, 0, 0, 0, 4, 4, 0, 0, 8, 8, 0, 0, 4, 0, 0, 0,
-    8, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 4, 0, 6, 0,
-    4, 0, 0, 0, 0, 0, 0, 0, 4, 0, 6, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 4, 0, 0, 0, 8, 0, 0, 0, 4, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-}};
-
-constexpr std::array<std::int8_t, 256> faceLightingAdjustments{{
-    -1, -1, -1, -1, -1, -1, -1, -1,
-    -1, -1, -1, -1, -1, -1, -1, -1,
-     0,  0,  0,  0,  0,  0,  0,  0,
-     0,  0,  0,  0,  0,  0,  0,  0,
-    -2, -2, -2, -2, -2, -2, -2, -2,
-    -2, -2, -1, -1, -1, -1, -1, -1,
-     0,  0,  0,  0,  0,  0,  1,  1,
-     1,  1,  1,  1,  1,  1,  1,  1,
-    -3, -3, -3, -3, -3, -3, -3, -3,
-    -2, -2, -2, -2, -1, -1, -1, -1,
-     0,  0,  0,  0,  1,  1,  1,  1,
-     2,  2,  2,  2,  2,  2,  2,  2,
-    -4, -4, -4, -4, -4, -4, -3, -3,
-    -3, -3, -2, -2, -2, -2, -1, -1,
-     0,  0,  1,  1,  1,  1,  2,  2,
-     2,  2,  3,  3,  3,  3,  3,  3,
-    -5, -5, -5, -5, -5, -5, -4, -4,
-    -3, -3, -2, -2, -1, -1, -1, -1,
-     0,  0,  1,  1,  2,  2,  3,  3,
-     3,  3,  4,  4,  4,  4,  4,  4,
-    -6, -6, -6, -6, -6, -6, -5, -5,
-    -4, -4, -3, -3, -2, -2, -1, -1,
-     0,  0,  1,  1,  2,  2,  3,  3,
-     4,  4,  5,  5,  5,  5,  5,  5,
-    -7, -7, -7, -7, -7, -6, -6, -5,
-    -4, -4, -3, -3, -2, -2, -1, -1,
-     0,  0,  1,  1,  2,  2,  3,  3,
-     4,  5,  5,  6,  6,  6,  6,  6,
-    -8, -8, -8, -8, -8, -7, -7, -6,
-    -5, -5, -4, -3, -3, -2, -1, -1,
-     0,  0,  1,  2,  2,  3,  4,  4,
-     5,  6,  6,  7,  7,  7,  7,  7,
-}};
-
-std::int32_t highSignedWord(const std::int64_t value) {
-    if (value >= 0) {
-        return static_cast<std::int32_t>(value / 0x10000);
-    }
-    return -static_cast<std::int32_t>(
-        (-value + 0xffff) / 0x10000
-    );
-}
-
-std::uint8_t litModelColor(
-    const ModelShape& shape,
-    const FixedPosition& normal,
-    const FixedPosition& light
-) {
-    std::uint8_t primary = shape.colors[0];
-    const std::uint8_t secondary = shape.colors[1];
-    if ((shape.flags & 0xa0U) != 0xa0U) {
-        return primary;
-    }
-    const std::uint8_t level = level1ShadeLevels[secondary];
-    if (level == 0 || level > 8) {
-        return primary;
-    }
-    auto direction = highSignedWord(
-        static_cast<std::int64_t>(normal.x) * light.x
-        + static_cast<std::int64_t>(normal.y) * light.y
-        + static_cast<std::int64_t>(normal.z) * light.z
-    );
-    if (direction == 0x10) {
-        direction = 0x0f;
-    }
-    if (direction < -0x10 || direction > 0x0f) {
-        return primary;
-    }
-    const auto adjustment = faceLightingAdjustments[
-        static_cast<std::size_t>(level - 1) * 32
-        + static_cast<std::size_t>(direction + 0x10)
-    ];
-    if (primary == secondary) {
-        primary = static_cast<std::uint8_t>(primary + adjustment);
-    }
-    return primary;
-}
-
 std::uint8_t modelAnimationVariant(
     const Level1Entity& entity,
     const Level1State&,
@@ -537,49 +418,6 @@ std::uint8_t modelAnimationVariant(
         return 0;
     }
     return projectile.stateBytes4dTo54[selector];
-}
-
-std::vector<FixedPosition> clipModelPolygonToNearPlane(
-    const std::vector<FixedPosition>& points,
-    const std::int32_t nearPlane
-) {
-    std::vector<FixedPosition> clipped;
-    if (points.empty()) {
-        return clipped;
-    }
-    clipped.reserve(points.size() + 2);
-    auto first = points.back();
-    bool firstInside = first.y >= nearPlane;
-    for (const auto second : points) {
-        const bool secondInside = second.y >= nearPlane;
-        if (firstInside != secondInside) {
-            const auto numerator = static_cast<std::int64_t>(
-                nearPlane - first.y
-            );
-            const auto denominator = static_cast<std::int64_t>(
-                second.y - first.y
-            );
-            clipped.push_back({
-                first.x + static_cast<std::int32_t>(
-                    static_cast<std::int64_t>(second.x - first.x)
-                    * numerator
-                    / denominator
-                ),
-                nearPlane,
-                first.z + static_cast<std::int32_t>(
-                    static_cast<std::int64_t>(second.z - first.z)
-                    * numerator
-                    / denominator
-                ),
-            });
-        }
-        if (secondInside) {
-            clipped.push_back(second);
-        }
-        first = second;
-        firstInside = secondInside;
-    }
-    return clipped;
 }
 
 std::vector<ProjectedPoint> clipProjectedPolygonToViewport(
@@ -1061,61 +899,7 @@ bool drawRecoveredModel(
         }}
         floorContactLift=float(spatialGroundHeight-base);
     }
-    struct ProjectedGroup {
-        const ModelGroup* source;
-        std::vector<FixedPosition> cameraPoints;
-        std::int32_t depth;
-    };
-    std::vector<ProjectedGroup> groups;
-    groups.reserve(lod->groups.size());
-    for (const auto& group : lod->groups) {
-        ProjectedGroup projected{&group, {}, 0};
-        projected.cameraPoints.reserve(group.vertices.size());
-        for (const auto& vertex : group.vertices) {
-            auto local = transformModelVertex(vertex, combinedMatrix);
-            local.x += entityViewOrigin.x;
-            local.y += entityViewOrigin.y;
-            local.z += entityViewOrigin.z;
-            projected.cameraPoints.push_back(local);
-        }
-        auto origin = transformModelVertex(
-            group.vertices[group.originVertex],
-            combinedMatrix
-        );
-        // FUN_1000_c9de orders groups by the signed 32-bit result of
-        // FUN_26e6_4051(entity-view origin, transformed group origin).
-        // This retains the full fixed-point dot product; it is not the
-        // truncated camera-space Y coordinate of the group origin.
-        const auto depth = static_cast<std::uint32_t>(
-            static_cast<std::int64_t>(entityViewOrigin.x) * origin.x
-            + static_cast<std::int64_t>(entityViewOrigin.y) * origin.y
-            + static_cast<std::int64_t>(entityViewOrigin.z) * origin.z
-        );
-        projected.depth = static_cast<std::int32_t>(depth);
-        groups.push_back(std::move(projected));
-    }
-    // FUN_1000_c9de uses an in-place descending selection sort. It retains
-    // the first candidate for a direct depth tie, but later maximum swaps
-    // can still reorder equal-depth groups globally.
-    for (
-        std::size_t destination = 0;
-        destination < groups.size();
-        ++destination
-    ) {
-        auto selected = destination;
-        for (
-            std::size_t candidate = destination + 1;
-            candidate < groups.size();
-            ++candidate
-        ) {
-            if (groups[selected].depth < groups[candidate].depth) {
-                selected = candidate;
-            }
-        }
-        if (selected != destination) {
-            std::swap(groups[destination], groups[selected]);
-        }
-    }
+    const auto groups = projectModelGroups(*lod, combinedMatrix, entityViewOrigin);
     for (const auto& group : groups) {
         auto variant = static_cast<std::size_t>(modelAnimationVariant(
             entity,
@@ -1142,15 +926,7 @@ bool drawRecoveredModel(
             ++shapeIndex
         ) {
             const auto& shape = primitive.shapes[shapeIndex];
-            const auto normal = (
-                shape.normalVertex < group.source->vertices.size()
-                ? transformModelVertex(
-                    group.source->vertices[shape.normalVertex],
-                    combinedMatrix
-                )
-                : FixedPosition{}
-            );
-            const auto cullingMode = shape.flags & 3U;
+            const auto normal = modelNormal(group, shape, combinedMatrix);
             if(spatial) {
                 std::vector<FixedPosition> points;
                 for(const auto index:shape.vertexIndices) {
@@ -1183,50 +959,15 @@ bool drawRecoveredModel(
                         surface.points.push_back(spatialFromWorld(world,view));
                     }
                     if(surface.filled&&((entity.type>=1&&entity.type<=16)||(entity.type>=27&&entity.type<=41)||entity.type==44||entity.type==45)) {
-                        const auto shade=level1ShadeLevels[shape.colors[1]];
-                        const auto sourceLit=(shape.flags&0xa0U)==0xa0U&&shape.colors[0]==shape.colors[1]&&shade>0&&shade<=8;
-                        if(!sourceLit) {surface.lighting=enhancedSurfaceLighting(points,light);}
+                        surface.lighting = modelSurfaceLighting(shape, points, light);
                     }
                     frame.presentation->spatialSurface(std::move(surface));
                 }
             }
             if(!sphereVisible) {continue;}
-            if (
-                cullingMode != 0
-                && cullingMode != 2
-                && !shape.vertexIndices.empty()
-                && shape.normalVertex < group.source->vertices.size()
-                && shape.vertexIndices.front()
-                    < group.cameraPoints.size()
-            ) {
-                const auto& first = group.cameraPoints[
-                    shape.vertexIndices.front()
-                ];
-                const auto facing = static_cast<std::int64_t>(normal.x)
-                    * first.x
-                    + static_cast<std::int64_t>(normal.y) * first.y
-                    + static_cast<std::int64_t>(normal.z) * first.z;
-                if (facing >= 0) {
-                    continue;
-                }
-            }
-            std::vector<FixedPosition> cameraPolygon;
-            cameraPolygon.reserve(shape.vertexIndices.size());
-            bool valid = true;
-            for (const std::uint8_t vertexIndex : shape.vertexIndices) {
-                if (vertexIndex >= group.cameraPoints.size()) {
-                    valid = false;
-                    break;
-                }
-                cameraPolygon.push_back(group.cameraPoints[vertexIndex]);
-            }
-            if (!valid) {
-                continue;
-            }
-            cameraPolygon = clipModelPolygonToNearPlane(
-                cameraPolygon,
-                0x80
-            );
+            const auto clipped = visibleModelPolygon(group, shape, normal);
+            if (!clipped) { continue; }
+            const auto& cameraPolygon = *clipped;
             std::vector<ProjectedPoint> polygon;
             polygon.reserve(cameraPolygon.size());
             for (const auto point : cameraPolygon) {
@@ -1258,16 +999,10 @@ bool drawRecoveredModel(
                     polygon,
                 });
             }
-            // At Level 1 tick 550, the surviving Type 23 projectile has
-            // apparent size zero and projects to a one-pixel horizontal
-            // span. The original presenter does not dispatch that shape to
-            // FUN_1f40_3467; retain that exact exception without hiding the
-            // natural zero-radius Level 2 guardian or Level 3 cannon.
-            if (
-                apparentSize == 0
-                && gameplay.phase() == GameplayPhase::level1
-                && entity.type == 23
-            ) {
+            // Level 1 skips subpixel shots (Type 20 at ticks 234-244
+            // and Type 23 at tick 550). Other zero-radius models still draw.
+            if (apparentSize == 0 && gameplay.campaignLevel() == 0
+                && (entity.type == 20 || entity.type == 23)) {
                 continue;
             }
             PresentationFace face{{},view.viewport,color,(shape.flags & 0x80U) != 0,{}};
@@ -1306,9 +1041,7 @@ bool drawRecoveredModel(
             }
             if(pass==ModelRenderPass::enhancedObservation&&face.filled
                 &&((entity.type>=1&&entity.type<=16)||(entity.type>=27&&entity.type<=41)||entity.type==44||entity.type==45)) {
-                const auto shade=level1ShadeLevels[shape.colors[1]];
-                const auto sourceLit=(shape.flags&0xa0U)==0xa0U&&shape.colors[0]==shape.colors[1]&&shade>0&&shade<=8;
-                if(!sourceLit) {face.lighting=enhancedSurfaceLighting(cameraPolygon,light);}
+                face.lighting = modelSurfaceLighting(shape, cameraPolygon, light);
             }
             if(wideProjection) {polygon=boundedPresentationPolygon(face);}
             fillPolygon(
@@ -1381,6 +1114,53 @@ void drawHorizon(
     }
 }
 
+void drawGroundMarkers(IndexedFrame& frame, const GameplayAssets& assets,
+    const Level1GroundState& ground, const std::size_t level) {
+    const auto& points = ground.points();
+    for (std::size_t index = 0; index < points.size(); ++index) {
+        if (!ground.pointVisible(index)) {
+            continue;
+        }
+        const int screenX = points[index].x / 32;
+        const int screenY = points[index].y / 32;
+        const int depth = std::min((146 - screenY) / 8, 7);
+        const IndexedBitmap* marker = bitmap(
+            assets,
+            4,
+            firstGroundMarker.at(level) + static_cast<std::size_t>(depth)
+        );
+        if (marker != nullptr) {
+            blitTransparentClipped(
+                frame,
+                *marker,
+                screenX,
+                screenY,
+                24,
+                90,
+                295,
+                145
+            );
+        }
+    }
+}
+
+void drawCampaignSky(IndexedFrame& frame, const std::size_t level,
+    const int left, const int top, const int right, const int bottom) {
+    auto color = campaignBackgroundColors.at(level)[0];
+    if (level != 0) {
+        fillRectangle(frame, left, top, right, bottom, color);
+        return;
+    }
+    // 6C01 paints the VGA ramp upward from the panorama on Level 1 only.
+    constexpr std::uint8_t brightestSky = 254;
+    for (int y = bottom - 1; y >= top; --y) {
+        fillRectangle(frame, left, y, right, y + 1, color);
+        if (color < brightestSky) {
+            ++color;
+        }
+    }
+}
+
 void drawLevel2HandoffViewport(
     IndexedFrame& frame,
     const GameplayAssets& assets,
@@ -1398,7 +1178,7 @@ void drawLevel2HandoffViewport(
     const auto levelIndex = model.campaignLevel();
     const auto skyIndex = campaignBackgroundColors.at(levelIndex)[0];
     const auto groundIndex = campaignBackgroundColors.at(levelIndex)[1];
-    fillRectangle(frame, 24, 24, 296, 68, skyIndex);
+    drawCampaignSky(frame, levelIndex, 24, 24, 296, 68);
     fillRectangle(frame, 24, 84, 296, 144, groundIndex);
     fillRectangle(frame, 24, 144, 117, 146, groundIndex);
     fillRectangle(frame, 194, 144, 296, 146, groundIndex);
@@ -1466,33 +1246,7 @@ void drawLevel2HandoffViewport(
         }
     }
 
-    const auto& ground = model.level2Ground();
-    const auto& points = ground.points();
-    for (std::size_t index = 0; index < points.size(); ++index) {
-        if (!ground.pointVisible(index)) {
-            continue;
-        }
-        const int screenX = points[index].x / 32;
-        const int screenY = points[index].y / 32;
-        const int depth = std::min((146 - screenY) / 8, 7);
-        const IndexedBitmap* marker = bitmap(
-            assets,
-            4,
-            static_cast<std::size_t>(15 + depth)
-        );
-        if (marker != nullptr) {
-            blitTransparentClipped(
-                frame,
-                *marker,
-                screenX,
-                screenY,
-                24,
-                90,
-                295,
-                145
-            );
-        }
-    }
+    drawGroundMarkers(frame, assets, model.level2Ground(), levelIndex);
 }
 
 void drawLevel2Entities(
@@ -1664,17 +1418,7 @@ void drawViewportBase(
     const GameplayAssets& assets,
     const GameplayModel& model
 ) {
-    fillRectangle(frame, 24, 24, 296, 47, 254);
-    for (int y = 47; y < 68; ++y) {
-        fillRectangle(
-            frame,
-            24,
-            y,
-            296,
-            y + 1,
-            static_cast<std::uint8_t>(300 - y)
-        );
-    }
+    drawCampaignSky(frame, 0, 24, 24, 296, 68);
     fillRectangle(frame, 24, 84, 296, 144, 246);
     fillRectangle(frame, 24, 144, 117, 146, 246);
     fillRectangle(frame, 194, 144, 296, 146, 246);
@@ -1688,33 +1432,7 @@ void drawViewportBase(
         272
     );
 
-    const auto& ground = model.level1State().ground();
-    const auto& points = ground.points();
-    for (std::size_t index = 0; index < points.size(); ++index) {
-        if (!ground.pointVisible(index)) {
-            continue;
-        }
-        const int screenX = points[index].x / 32;
-        const int screenY = points[index].y / 32;
-        const int depth = std::min((146 - screenY) / 8, 7);
-        const IndexedBitmap* marker = bitmap(
-            assets,
-            4,
-            static_cast<std::size_t>(7 + depth)
-        );
-        if (marker != nullptr) {
-            blitTransparentClipped(
-                frame,
-                *marker,
-                screenX,
-                screenY,
-                24,
-                90,
-                295,
-                145
-            );
-        }
-    }
+    drawGroundMarkers(frame, assets, model.level1State().ground(), 0);
 }
 
 void drawLevel1Header(
@@ -2531,7 +2249,7 @@ void drawFailurePresenter(
         const int stripHeight = strip == horizonFrames.end() ? 18 : strip->height;
         constexpr int horizonBottom = 100;
         const auto horizonTop = horizonBottom - stripHeight;
-        fillRectangle(backdrop, 0, 0, width, horizonTop, campaignBackgroundColors.at(level)[0]);
+        drawCampaignSky(backdrop, level, 0, 0, width, horizonTop);
         fillRectangle(backdrop, 0, horizonBottom, width, height, campaignBackgroundColors.at(level)[1]);
         const auto cameraYaw = static_cast<std::uint16_t>(
             model.failurePlayer().yaw + 0x4000U
@@ -2553,17 +2271,7 @@ void drawFailurePresenter(
             );
         }
     } else {
-        fillRectangle(backdrop, 0, 0, width, 63, 254);
-        for (int y = 63; y < 84; ++y) {
-            fillRectangle(
-                backdrop,
-                0,
-                y,
-                width,
-                y + 1,
-                static_cast<std::uint8_t>(316 - y)
-            );
-        }
+        drawCampaignSky(backdrop, 0, 0, 0, width, 84);
         fillRectangle(backdrop, 0, 84, width, height, 246);
         // FUN_1000_6ba6 selects panorama page
         // (-(camera_yaw >> 14) & 3); yaw 0x4000 starts at page 3.
@@ -3126,6 +2834,7 @@ std::shared_ptr<const WorldPresentation> captureChasePresentation(const Gameplay
     const auto stripHeight=strip==panorama.end()?16:strip->height;
     fillRectangle(frame,0,std::clamp<int>(horizon,0,height),width,height,
         campaignBackgroundColors.at(model.campaignLevel())[1]);
+    drawCampaignSky(frame,model.campaignLevel(),0,0,width,horizon-stripHeight);
     drawHorizon(frame,panorama,wrap(-arithmeticShiftRightSix(signedAngle(player.yaw)),1024),
         0,horizon-stripHeight,width,stripHeight);
     frame.presentation=std::make_shared<WorldPresentationRecorder>(frame.pixels,model.campaignLevel(),
@@ -3238,36 +2947,6 @@ std::shared_ptr<const WorldPresentation> captureChasePresentation(const Gameplay
 }
 
 } // namespace
-
-WorldModelGeometryInput worldModelGeometryInput(const GameplayAssets& assets, const WorldModelSetupWork& setup) {
-    if (setup.vertexPrecision != 0) {
-        throw std::invalid_argument("wide world geometry requires its unshifted center");
-    }
-    return worldModelGeometryInput(assets, setup, setup.translation, PolygonClipMode::Disabled);
-}
-
-WorldModelGeometryInput worldModelGeometryInput(const GameplayAssets& assets, const WorldModelSetupWork& setup,
-    const FixedPosition& fullCenter, PolygonClipMode clipping) {
-    if (assets.modelColorTables.size() != 2) {
-        throw std::invalid_argument("world geometry requires original remap and shade arrays");
-    }
-    if (setup.vertexPrecision > 1) {
-        throw std::invalid_argument("unsupported world geometry vertex precision");
-    }
-    WorldModelGeometryInput input;
-    input.vertexPrecision = setup.vertexPrecision;
-    input.fullCenter = fullCenter;
-    input.clipping = clipping;
-    input.matrix = setup.matrix;
-    input.translation = setup.translation;
-    input.groupOrder = setup.groupOrder;
-    input.colorRemap = assets.modelColorTables[0];
-    input.shadeLevels = assets.modelColorTables[1];
-    for (std::size_t index = 0; index < faceLightingAdjustments.size(); ++index) {
-        input.lightingAdjustments[index] = static_cast<std::uint8_t>(faceLightingAdjustments[index]);
-    }
-    return input;
-}
 
 unsigned level1SuccessPhaseOrdinal(
     const unsigned presentationFrame

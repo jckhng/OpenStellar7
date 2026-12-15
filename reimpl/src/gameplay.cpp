@@ -45,6 +45,12 @@ struct ArmorLossObservation {
     }
 };
 
+// 44BA allocates after main. The new shot joins the updater walk only
+// after 3768 refreshes visibility on the following display.
+bool inheritsProjectileOrder(const std::size_t level, const bool playable) noexcept {
+    return level == 4 || (playable && level == 0);
+}
+
 constexpr std::uint8_t supportedCampaignDifficulty = 0;
 constexpr std::array<std::size_t,6> abilityTimerIndices{0,1,2,4,5,6};
 
@@ -1460,6 +1466,13 @@ void GameplayModel::commitPlayableJump(const PlayableJumpResult& result) {
     }
 }
 
+void GameplayModel::startCampaignDamageFlash() noexcept {
+    if (playableCampaignFrames_) {
+        damageFlashAge_ = 0;
+        damageFlashActive_ = true;
+    }
+}
+
 void GameplayModel::advancePlayableCampaign(const GameplayInput& input) {
     if(input.joystick||input.sourceKey!=0) {throw std::invalid_argument("raw host input requires its native controller");}
     const auto level3 = phase_ == GameplayPhase::level3PreloopReturn || phase_ == GameplayPhase::level3Native;
@@ -1479,6 +1492,15 @@ void GameplayModel::advancePlayableCampaign(const GameplayInput& input) {
         throw std::invalid_argument("playable campaign requires its prepared typed constructors");
     }
     playableCampaignFrames_ = true;
+    // 01D0 advances the previous hit before contacts can retrigger 0E7C.
+    if (damageFlashActive_) {
+        if (damageFlashAge_ < playableDamageFadeTicks) {
+            ++damageFlashAge_;
+            level2EntryPaletteActive_ = false;
+        } else {
+            damageFlashActive_ = false;
+        }
+    }
     level2PrefixGuards_.reset();
     if (!level3 && !later) {
         //The legacy native presenter exposes the ordinal after main, while the
@@ -1569,8 +1591,7 @@ void GameplayModel::resumeLevel5Success(const GameplayInput& input) {
 }
 
 void GameplayModel::refreshLevel2SightPhase() noexcept {
-    const auto sourceTick = activeCampaignLevel_ == 4
-        ? static_cast<std::uint16_t>(level2LoopTick_ - 1) : level2LoopTick_;
+    const auto sourceTick = campaignSightTick(level2LoopTick_, activeCampaignLevel_, playableCampaignFrames_);
     if ((sourceTick & 7U) != 0U) {
         return;
     }
@@ -2187,7 +2208,7 @@ bool GameplayModel::consumeLevel2DeferredTail() {
                     ++index;
                 }
             }
-            if (activeCampaignLevel_ == 4) {
+            if (inheritsProjectileOrder(activeCampaignLevel_, playableCampaignFrames_)) {
                 for (auto& index : level2ActiveListOrder_) {
                     if (index >= insertionIndex) {
                         ++index;
@@ -2224,9 +2245,7 @@ bool GameplayModel::consumeLevel2DeferredTail() {
             }
             level2AllocationListOrder_.push_back(insertionIndex);
             level2ObjectListOrder_ = level2AllocationListOrder_;
-            if (activeCampaignLevel_ == 4) {
-                //44ba changes allocation ownership after main/radar.3768 admits
-                //the pointer on the next display, preserving the preceding walk.
+            if (inheritsProjectileOrder(activeCampaignLevel_, playableCampaignFrames_)) {
                 level2Visibility_.allocationSucceeded();
             } else {
                 level2ActiveListOrder_ = level2AllocationListOrder_;
@@ -2456,7 +2475,7 @@ void GameplayModel::advanceLevel2(const GameplayInput& input, Level2FrameRendere
         level2ProjectilePoolActive_;
     level2ProjectilePoolWasActiveAtBoundaryStart_ =
         level2ProjectileActiveAtStart;
-    if (activeCampaignLevel_ == 4) {
+    if (inheritsProjectileOrder(activeCampaignLevel_, playableCampaignFrames_)) {
         //A tail-born FD record is allocated but has not entered0784/9298.
         //Keep physical occupancy above for reuse; updater participation follows
         //the inherited pointer list until3768 rebuilds it for main.
@@ -3667,15 +3686,17 @@ void GameplayModel::tickImpl(const GameplayInput& input, Level2FrameRenderer* re
             const auto projectileTimersBefore =
                 level2Player_.weaponSlotTimers;
             advanceLevel2(input, renderer);
-            if (level2PlayerArmor_ < armorBefore) {
-                damageFlashAge_ = 0;
-                damageFlashActive_ = true;
-            } else if (damageFlashActive_) {
-                if (damageFlashAge_ < 8) {
-                    ++damageFlashAge_;
-                    level2EntryPaletteActive_ = false;
-                } else {
-                    damageFlashActive_ = false;
+            if (!playableCampaignFrames_) {
+                if (level2PlayerArmor_ < armorBefore) {
+                    damageFlashAge_ = 0;
+                    damageFlashActive_ = true;
+                } else if (damageFlashActive_) {
+                    if (damageFlashAge_ < 8) {
+                        ++damageFlashAge_;
+                        level2EntryPaletteActive_ = false;
+                    } else {
+                        damageFlashActive_ = false;
+                    }
                 }
             }
             if (

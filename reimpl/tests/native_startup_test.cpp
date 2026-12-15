@@ -738,6 +738,17 @@ void assertRecoveredLogoWork(GameplayAssets game, const NativeStartupAssets& res
     }
     assert(logo.finalPhase.callback->voices.directTimers[0] == 0);
     assert(joined.elapsedSamples() == logo.firstSample + logo.samples.size());
+    const auto waiting = normalWorkTiming(logo.finalPhase,{{NormalWorkKind::instructions,7},
+        {NormalWorkKind::startupLogoOnce,1,1}},120000);
+    const auto status = normalWorkTiming(waiting.phase,{{NormalWorkKind::startupLogoEndPoll,5000}},120000);
+    const auto reference = normalWorkTiming(waiting.phase,{{NormalWorkKind::instructions,10000}},120000);
+    assert(status.sequenceEndPolls == 5000 && !status.sequenceEndReturned);
+    assert(status.total.elapsedCycles == reference.total.elapsedCycles);
+    assert(status.total.dispatches == reference.total.dispatches);
+    assert(status.total.terminalCharges == reference.total.terminalCharges);
+    assert(status.phase.remainingCycles == reference.phase.remainingCycles);
+    assert(status.phase.callback->position == reference.phase.callback->position);
+    assert(status.phase.timer->globalCount == reference.phase.timer->globalCount);
     std::vector<std::int16_t> logoEndStream;
     auto logoEndSample = joined.elapsedSamples();
     joined.finishLogoSound(10000,[&](const NativeSessionDelivery& delivery) {
@@ -1005,6 +1016,17 @@ void assertRecoveredLogoWork(GameplayAssets game, const NativeStartupAssets& res
     assert(beginCountdown.phase.timer->globalCount == 480);
     rejectsBegin(beginCountdown.phase,{NormalWorkKind::startupBeginCountdown,1,480});
     rejectsBegin(beginCountdown.phase,{NormalWorkKind::startupBeginStop,1});
+    // Compare the nonzero polling loop with its five individual instructions per read.
+    const auto polls = normalWorkTiming(beginCountdown.phase,{{NormalWorkKind::startupBeginWait,2000}},120000);
+    const auto steps = normalWorkTiming(beginCountdown.phase,{{NormalWorkKind::instructions,10000}},120000);
+    assert(polls.countdownPolls == 2000 && !polls.countdownReturned);
+    assert(polls.total.elapsedCycles == steps.total.elapsedCycles);
+    assert(polls.total.dispatches == steps.total.dispatches);
+    assert(polls.total.terminalCharges == steps.total.terminalCharges);
+    assert(polls.phase.remainingCycles == steps.phase.remainingCycles);
+    assert(polls.phase.timer->globalCount == steps.phase.timer->globalCount);
+    assert(polls.callbacks.size() == steps.callbacks.size());
+
     auto completedBegin = beginCountdown.phase;
     completedBegin.timer->globalCount = 0;
     const auto beginReturn = normalWorkTiming(completedBegin,{{NormalWorkKind::startupBeginWait,1}},120000);

@@ -22,6 +22,21 @@ void run(const std::filesystem::path& root) {
     const auto original=encodeHighscoreTable(table);
     PlayableMenuDialog dialog(PlayableMenuPage::preferences,assets,NativePointerCapability::unavailable,
         NativeDetailCapability::bounded51To81,NativeMenuFeatures::fullGraphicDetail,PreferenceLayout::inGame);
+    const auto& art=assets.artGroups.at(0);
+    const auto pressed=preferencesPageEffects(art,assets.titleFont,assets.scoreFont,settings,
+        PreferenceControl::exit,PreferenceControl::exit,{},0xa000,PreferenceLayout::inGame);
+    IndexedPages pages;
+    pages.apply(pressed);
+    const auto& side=art.at(11);
+    for(int row=0;row<side.height;++row) {
+        for(int col=0;col<side.width;++col) {
+            const auto ink=side.pixels[row*side.width+col];
+            if(ink) {
+                require(pages.read(0xa000,{static_cast<std::int16_t>(116+col),static_cast<std::int16_t>(168+row)})==ink,
+                    "pressed PLAY flipped its side instead of just the overlay");
+            }
+        }
+    }
     MemoryStore store;
     const auto poll=[&](NativeMenuInput input) {return dialog.advance(input,settings,table,&store);};
     const auto position=[&](const int x,const int y) {

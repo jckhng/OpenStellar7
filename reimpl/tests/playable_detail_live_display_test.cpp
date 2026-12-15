@@ -147,6 +147,8 @@ void run(const std::filesystem::path& root) {
     titleCache(assets,*owner,cacheBefore,indicatorBefore);
     for(unsigned index=1;index<=2;++index) {
         frontend.advanceGameplay({});
+        requireCampaignComparison(owner->frame().pixels[47*320+160]==253
+            && owner->frame().pixels[67*320+160]==233,"low detail lost the Level 1 sky gradient");
         requireCampaignComparison(owner->model().level2CockpitIndicatorX()==indicatorBefore.x,
             "low0 adjacent ordinary frame advanced disabled indicator");
         requireCampaignComparison(owner->model().level2LoopTick()==static_cast<std::uint16_t>(frozen.loop+index),

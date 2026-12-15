@@ -5,6 +5,18 @@
 
 namespace stellar7 {
 
+// The initial black upload runs after 0325 publishes the song, before the
+// direct-effect reset. Its first callback can outlast the current retrace.
+inline bool level1LoaderPaletteProgram(const SoundBlasterClockPhase& phase) {
+    return !phase.successAudio && !phase.level2RetryMusic
+        && phase.sequenceSelection && phase.sequenceSelection->published
+        && phase.sequenceSelection->songOrdinal == 2
+        && !phase.sequenceSelection->level1DirectResetCompleted
+        && phase.callback && phase.callback->domain == SoundBlasterCallbackDomain::sequence
+        && phase.callback->program && !phase.callback->sequence.empty()
+        && phase.callback->sequence == phase.sequenceSelection->prepared.sequence;
+}
+
 inline bool retainedLevel1Program(const SoundBlasterClockPhase& phase) {
     return phase.sequenceSelection && phase.sequenceSelection->published
         && phase.sequenceSelection->songOrdinal == 2

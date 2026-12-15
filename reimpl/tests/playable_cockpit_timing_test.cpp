@@ -91,6 +91,11 @@ Run run(const GameplayAssets& game,const NativeStartupAssets& art,const FrameCop
         accept(frontend->advanceStartup(input));
     }
     require(frontend->session() && menuPoll >= 2,"cockpit route missed actual menu Begin");
+    PaletteWorkState expected;
+    require(game.cockpitDacPalette.size()==expected.source.size(),"missing cockpit VGA palette");
+    std::copy(game.cockpitDacPalette.begin(),game.cockpitDacPalette.end(),expected.source.begin());
+    expected=transformPalette(expected,{0,256,0,60});
+    unsigned fade=0;
     NativeFramePacer pacer(defaultNativeGameRate);
     for (unsigned frame = 0; frame < adjacentFrames; ++frame) {
         const auto& session = *frontend->session();
@@ -106,14 +111,66 @@ Run run(const GameplayAssets& game,const NativeStartupAssets& art,const FrameCop
         const auto pages = session.pageObservation();
         const auto flip = pageFlipClockTiming(body.phase,{PageFlipSynchronization::enabled,pages.back,pages.front,
             0x3d4,PageFlipLayout::recoveredStartup,PageFlipWaitDomain::retainedProgram},flipHorizon);
-        const auto delivery = frontend->advanceGameplay({});
+        GameplayInput input;
+        constexpr unsigned fireFrame = 65;
+        input.fire = frame == fireFrame;
+        const auto delivery = frontend->advanceGameplay(input);
         accept(delivery);
         const auto& after = *frontend->session();
+        if(frame==0) {
+            for(int y=47;y<68;++y) {
+                require(after.frame().pixels[y*320+160]==300-y,"Level 1 sky lost its descending VGA gradient");
+            }
+        }
+        if (frame == 7 || frame == 8) {
+            require(after.model().alternateSightPhase() == (frame == 7),
+                "Level 1 sight must refresh at source tick eight");
+        }
+        if (frame == 1) {
+            // Tick one places a depth-four marker at (118,113).
+            const auto& marker = game.artGroups.at(4).at(7 + 4);
+            require(marker.pixels.front() != 0 && after.frame().pixels[113*320+118] == marker.pixels.front(),
+                "Level 1 ground marker came from the wrong art bank");
+        }
+        if (frame >= fireFrame) {
+            require(!delivery.presentations.empty() && delivery.presentations.back().indexed.pixels == after.frame().pixels,
+                "delivered frame lost the final cockpit pixels");
+            const auto ready = after.model().level2Player().weaponCooldown == 0;
+            const auto& lamp = game.artGroups.at(4).at(ready ? 40 : 39);
+            for (std::size_t i = 0; i < lamp.pixels.size(); ++i) {
+                if (lamp.pixels[i] == 0) { continue; }
+                const auto pixel = (170 + i / lamp.width) * 320 + 243 + i % lamp.width;
+                require(after.frame().pixels[pixel] == lamp.pixels[i],
+                    "weapon lamp missed the current fire or cooldown tail");
+            }
+        }
+        if (frame == fireFrame + 1 || frame == fireFrame + 2) {
+            const auto& actors = after.model().level2PresentationEntities();
+            const auto shot = std::find_if(actors.begin(),actors.end(),[](const auto& actor) {
+                return actor.type == 23 && actor.ownerIsPlayer;
+            });
+            require(shot != actors.end(),"player shot missing from the next presentation");
+            const auto expectedY = frame == fireFrame + 1 ? 0 : 500;
+            require(shot->position.y == expectedY,"new shot moved before joining the inherited actor walk");
+        }
+        if(fade!=0) {
+            --fade;
+            expected=transformPalette(expected,{0,256,238,static_cast<std::uint8_t>(63-4*fade)});
+        }
         if(after.model().playerArmor()<beforeArmor) {
+            fade=8;
+            expected=transformPalette(expected,{128,128,238,15});
+            require(after.model().damageFlashActive() && after.model().damageFlashAge()==0,
+                "natural hostile damage did not start the flash");
             require(armorStrip(after.frame())!=beforeStrip,"natural hostile damage did not update visible armor strip");
             require(std::any_of(delivery.events.begin(),delivery.events.end(),[](const auto& event) {return event.eventId==6;}),
                 "natural hostile damage omitted impact audio");
             ++result.damageChecked;
+        }
+        for(std::size_t i=0;i<vgaPaletteColors;++i) {
+            const auto color=after.frame().palette[i];
+            require((color.red>>2)==expected.output[3*i] && (color.green>>2)==expected.output[3*i+1]
+                && (color.blue>>2)==expected.output[3*i+2],"damage flash or recovery changed visible DAC colors");
         }
         require(ordinary(after.model().phase()) && after.model().level2LoopTick() == beforeLoop + 1,
             "cockpit route advanced a frame incorrectly");

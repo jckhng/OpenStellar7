@@ -117,7 +117,7 @@ CHECKSUMS.sha256 to identify the packaged source and binaries.
 | --- | --- | --- |
 | Source boundary | Standalone Windows/Linux build from the repository root; no dependency on private harness files | Use the matching release-index.json for this snapshot's results |
 | Distribution audit | Original resources, captures, profiles, binaries, SDKs and local paths/config absent; third-party notices retained | Source and runtime archive audits passed |
-| Recent engine regression | Fresh retained full campaign after the latest allocation/list changes, plus focused state/render/audio checks | Fresh Easy1-7 route and focused checks passed; legacy AD04 mismatch remains documented below |
+| Recent engine regression | Fresh retained full campaign after the latest allocation/list changes, plus focused state/render/audio checks | All three difficulties have seven-level regressions; legacy AD04 mismatch remains documented below |
 | Clean Windows | Assets-free install/data import/writable profile/launch on a separate Windows10/11 x64 system without development tools | Tester + release review, open |
 | Desktop physical | TESTING P01-P07 and C01-C07, no blocker | Primary tester, open |
 | Optional controller/Linux claims | Real device/display/audio checks, or restrict release claims to checked scope | Open/limited |
@@ -138,28 +138,40 @@ controls, system actions and name text. Each run is `count phase bank keys actio
 text`; phase/bank are checked preconditions, never state assignments. Banks are
 one-based; bank 8 is the ending sentinel. Key bits are left/right/forward/reverse/
 fire/confirm at bits 0-5. `-` means no text. Enum values match gameplay.hpp.
-Its 27,733 calls retain the previous 27,728-call gameplay controls and add five
-name/Hall polls: an empty table also ranks the second death's score. No original
-profile entries are distributed.
+No original profile entries are distributed.
 
-The run retains each model/synth/device owner across seven levels, two deaths and
-Continues, ending/Hall/title and a new Begin plus two adjacent frames. Work budgets
-10,000 and 257 compare retained state, including inactive physical pool records,
-aliases, RNG, pages, indexed pixels/palette, PCM and ordered events/OPL writes.
-The first five expected decimal fields retain the pre-combat-extraction sample
-count and FNV-1a digests of selected state/clock observations, delivered
-pixels/palettes, PCM deliveries and ordered audio events/OPL writes. The sixth
-digest was recorded before the projectile-lifetime extraction. It covers live
-projectile records, compact-to-physical slot mappings, active masks and all
-physical projectile records, including retired slots. Fields use explicit
-little-endian serialization. These expectations guard native behavior across
-refactors. Keep them fixed when investigating a regression.
+The 2026-12-15 routes account for the corrected Level 1 projectile order.
+A new shot is visible before its first movement. The earlier movement changed
+the first kill and made the previous controls diverge. The updated fixtures
+use live controls through all seven levels, the ending, Hall, title and a new
+Begin plus two adjacent frames. Easy exercises two deaths and Continues.
+The Hard pilot keeps its distance from the Level 2 guardian and its minions.
 
-This is a long-running milestone check (`full-campaign` CTest label). Keep focused
-combat/contact tests in the edit loop. The route covers Easy with keyboard,
-music/story off and recovered indexed rendering; it does not certify every input,
-Standard/Hard victories, enhanced/XR visuals or physical audio/controller behavior.
-Existing original-backed checks and historical replay expectations remain separate.
+| Difficulty | Calls | PCM samples | Continues | Shield uses | Decoy uses |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Easy | 23,438 | 15,497,742 | 2 | 3 | 3 |
+| Standard | 29,606 | 19,303,919 | 0 | 1 | 3 |
+| Hard | 32,027 | 20,825,383 | 0 | 3 | 6 |
+
+Each route compares work budgets 10,000 and 257 while retaining the model,
+synthesizer and device owners. The six expected decimal fields are the sample
+count and FNV-1a digests of selected state and clocks, indexed pixels and
+palettes, PCM deliveries, ordered events and OPL writes, and projectile
+storage. The last digest covers live records, compact-to-physical slot
+mappings, active masks and all physical projectile records including retired
+slots. Fields use explicit little-endian serialization. Keep expectations
+fixed when investigating a regression.
+
+The projectile impact cue plays on player contact even with the shield
+active. A shot intercepted by scenery does not trigger that cue. This changes
+the audio events, PCM and the synthesizer clock included in the state digest.
+The hostile damage test checks the cue, flash and armor separately.
+
+Use the CTest label `full-campaign` for all three keyboard routes with
+music and story off. They check the recovered indexed renderer. DOS comparisons,
+Enhanced and XR visuals, physical audio and controller checks remain separate.
+
+#### Earlier regression results
 
 Fresh Windows/MSVC and Ubuntu 24.04/GCC runs on 2026-11-05 passed the owned-profile
 route with 18,203,406 samples and the same frozen digests after behavior-adapter
@@ -221,8 +233,8 @@ audio events. Neither route used a Continue.
 | Standard | 28,752 | 18,767,191 | 14,376 |
 | Hard | 37,512 | 24,277,307 | 20,290 |
 
-The repository replays the recorded inputs for each difficulty with the same
-runner. CTest registers `stellar7_playable_standard_campaign_tests` and
+The current routes use the same runner for each difficulty.
+CTest registers `stellar7_playable_standard_campaign_tests` and
 `stellar7_playable_hard_campaign_tests` alongside the Easy regression.
 All three use the `full-campaign` label. The Standard and Hard input fixtures
 store the pilot's held controls, system actions and high-score text in the

@@ -53,6 +53,7 @@ NativeSessionDelivery NativeStartupSequence::pollPlayableMenu(const NativeMenuIn
         ||!audio_->menuEntry_||!audio_->currentScores_||workPacketBudget==0||workPacketBudget>10000) {
         throw std::invalid_argument("playable menu requires its retained startup entry");
     }
+    const auto previousPressed=pressedMenu_;
     auto input=audio_->joystickMenuInput(requested);
     const bool cancelled=audio_->takeJoystickCancellation();
     if(cancelled) {
@@ -161,7 +162,12 @@ NativeSessionDelivery NativeStartupSequence::pollPlayableMenu(const NativeMenuIn
             audio_->menuFeatures_,PreferenceLayout::title,PlayableModelDetail{},audio_->joystick_.get());
     }
     if(menuDialog_) {menuDialog_->paint(pages_,game_,audio_->menuResources_->configuration,*audio_->currentScores_,back,front);}
-    else {paintPlayableMainMenu(pages_,game_.artGroups.at(0),game_.titleFont,menu_,pressedMenu_,back,front,menuCursor_);}
+    else {
+        const bool retained=audio_->menuFeatures_==NativeMenuFeatures::enhancedMenus && !hadDialog
+            && !calibrationReturned && previousPressed==pressedMenu_;
+        paintPlayableMainMenu(pages_,game_.artGroups.at(0),game_.titleFont,menu_,pressedMenu_,back,front,menuCursor_,
+            retained ? MainMenuPaint::retained : MainMenuPaint::rebuild);
+    }
     if(returnedFromDialog) {
         auto reset=audio_->clock_.renderWork(*audio_->workPhase_,
             {{NormalWorkKind::startupMenuReentryCountdown,1,menuCountdownRawIrqs}},120000);
@@ -176,6 +182,7 @@ NativeSessionDelivery NativeStartupSequence::pollPlayableMenu(const NativeMenuIn
         delivery.pointerPosition=menuDialog_?menuDialog_->pointerPosition():menuCursor_.value_or(
             ProjectedPoint{static_cast<std::int16_t>(menu_.cursorX()),static_cast<std::int16_t>(menu_.cursorY())});
     }
+    frame_.presentation=menuDialog_ ? menuDialog_->briefingPresentation() : nullptr;
     frame_.pixels=pages_.snapshot(front);
     frame_.palette=expandVgaDacPalette(std::vector<std::uint8_t>(audio_->menuEntry_->palette.dac.colors.begin(),
         audio_->menuEntry_->palette.dac.colors.end()));return delivery;

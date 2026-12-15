@@ -269,6 +269,7 @@ void GameplayModel::advanceCampaignGuardian(Level1Entity& actor, const std::size
     };
     callbacks.changePlayerArmor = [&](const std::int16_t delta) {
         level2AudioEvents_.push_back({level2LoopTick_, 6});
+        startCampaignDamageFlash();
         level2PlayerArmor_ = static_cast<std::int16_t>(level2PlayerArmor_ + delta);
     };
     callbacks.attack = [&](const Level1Entity& owner, const CampaignGuardianAttack attack) {

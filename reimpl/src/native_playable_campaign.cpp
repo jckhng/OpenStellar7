@@ -30,6 +30,21 @@ constexpr std::array<NativeSessionStart,7> campaignStarts{NativeSessionStart::le
 constexpr std::size_t statusArtGroup=4;
 constexpr std::int16_t screenWidth=320;
 constexpr std::int16_t screenHeight=200;
+
+enum class DamageBank { upper, full };
+
+void applyDamagePalette(PaletteWorkState& palette, DamageBank bank, std::uint8_t intensity) {
+    constexpr std::uint16_t damageColor=238;
+    // Both writes finish at index 255. Preserve the untouched lower DAC and
+    // output bank independently (decoy can own the lower colors).
+    auto next=completedFullPaletteUpload(palette,{0,vgaPaletteColors,damageColor,intensity});
+    if (bank==DamageBank::upper) {
+        constexpr auto lowerBytes=playableDecoyPaletteColors*vgaPaletteComponents;
+        std::copy_n(palette.output.begin(),lowerBytes,next.output.begin());
+        std::copy_n(palette.dac.colors.begin(),lowerBytes,next.dac.colors.begin());
+    }
+    palette=next;
+}
 }
 
 NativeSessionDelivery NativeGameplaySession::advancePlayableCampaign(const GameplayInput& requested,
@@ -398,6 +413,12 @@ NativeSessionDelivery NativeGameplaySession::advancePlayableCampaign(const Gamep
     }
     incomingIndicator_={static_cast<std::int16_t>(model_.level2CockpitIndicatorX()),
         static_cast<std::int16_t>(model_.level2CockpitIndicatorVelocity())};
+    if (model_.damageFlashActive() && model_.damageFlashAge()<playableDamageFadeTicks) {
+        const auto remaining=playableDamageFadeTicks-model_.damageFlashAge()-1;
+        const auto decoy=model_.level1State().systemTimers()[0]!=0;
+        applyDamagePalette(palette,decoy ? DamageBank::upper : DamageBank::full,
+            static_cast<std::uint8_t>(vgaComponentMaximum-4*remaining));
+    }
     model_.advancePlayableCampaign(input);
     if (model_.phase()==GameplayPhase::endingEntry) {
         events();commit();
@@ -428,6 +449,10 @@ NativeSessionDelivery NativeGameplaySession::advancePlayableCampaign(const Gamep
         commit();
         return delivery;
     }
+    if (model_.damageFlashActive() && model_.damageFlashAge()==0) {
+        constexpr std::uint8_t impactIntensity=15;
+        applyDamagePalette(palette,DamageBank::upper,impactIntensity);
+    }
     // The cockpit plan includes02D2 CALL6D46, resident stubs and RET.
     // Other native semantic/render providers still have unmeasured CPU work.
     std::vector<NormalWorkOperation> cockpitWork;
@@ -451,7 +476,17 @@ NativeSessionDelivery NativeGameplaySession::advancePlayableCampaign(const Gamep
         for (std::uint8_t intensity=0;intensity<64;intensity+=4) {upload({0,vgaPaletteColors,0,intensity});}
     }
     if (model_.phase()!=GameplayPhase::level2SuccessPresentation) {
-        if (systems(model_.finishPlayableCampaignFrame())) { publish(); }
+        const auto effects=model_.finishPlayableCampaignFrame();
+        // 7BAE copies to both pages after the fire and cooldown callbacks.
+        const auto oldVisible=pageLampVisible_;
+        const auto oldReady=pageLampReady_;
+        renderWeaponLamp();
+        if (oldVisible!=pageLampVisible_ || oldReady!=pageLampReady_) {
+            frame_.pixels=*retainedPagePixels(NativePageRole::front);
+            refreshChaseHud(frame_,assets_,model_);
+            delivery.presentations.back().indexed=frame_;
+        }
+        if (systems(effects)) { publish(); }
         events();
     }
     commit();

@@ -147,7 +147,7 @@ NativeSessionDelivery RecoveredFrontend::advanceStartup(const NativeMenuInput in
         }
         break;
     case NativeStartupPhase::awaitingMenuEntry:
-        startup_->enterMenu(NativeMenuEntryProfile::keyboardOnly, workPacketBudget_);
+        startup_->enterMenu(NativeMenuEntryProfile::keyboardOnly, workPacketBudget_, sink);
         appendRun(delivery, *startup_->recoveredMenuEntry());
         if(pointerCapability_==NativePointerCapability::portablePointer
             &&startup_->recoveredMenuResources()->configuration.options[0]!=0) {

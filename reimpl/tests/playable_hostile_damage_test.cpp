@@ -9,7 +9,7 @@ namespace {
 void require(bool value,const char* message) {if(!value) {throw std::runtime_error(message);}}
 }
 namespace stellar7 {
-enum class HostileContactCase { hit,shielded,miss };
+enum class HostileContactCase { hit,shielded,miss,obstacle };
 enum class ContactOrder { allocation, reversed };
 struct Level1ReloadTestAccess {
     static void shield(Level1State& state,bool enabled) {
@@ -64,6 +64,12 @@ struct GameplayModelTestAccess {
         require(shot!=model.level2Entities_.end(),"hostile projectile missing");
         shot->position=model.level2Player_.position;
         if(mode==HostileContactCase::miss) {shot->position.x+=100000;}
+        if(mode==HostileContactCase::obstacle) {
+            const auto obstacle=std::find_if(model.level2Entities_.begin(),model.level2Entities_.end(),
+                [](const auto& actor) {return actor.stateBytes4dTo52[0]==0xfe && actor.collisionRadius>0;});
+            require(obstacle!=model.level2Entities_.end(),"Level 2 obstacle missing");
+            shot->position=obstacle->position;
+        }
         shot->forwardVelocity=shot->xVelocity=shot->yVelocity=shot->zVelocity=0;
         const auto slot=model.level2EntityProjectilePoolSlots_[static_cast<std::size_t>(shot-model.level2Entities_.begin())];
         model.level2ProjectilePool_[slot]=*shot;
@@ -200,16 +206,31 @@ int main(int argc,char** argv) {
                 } else {
                     require(!damage||!damage->active(level,model->ticks()),"shielded or missed shot produced damage feedback");
                 }
-                if(mode!=HostileContactCase::miss) {
+                const auto& audio=model->level2AudioEvents();
+                const auto impacts=std::count_if(audio.begin()+events,audio.end(),[](const auto& event) {
+                    return event.eventId==6;
+                });
+                const bool hit=mode!=HostileContactCase::miss;
+                require(impacts==(hit ? 1 : 0),"player impact must sound once even when shielded");
+                require(model->damageFlashActive()==hit,"impact flash must follow contact, including shielded hits");
+                if(hit) {
                     require(GameplayModelTestAccess::controlledShotRetired(*model,contact.first),"hostile contact did not retire projectile");
-                    if(mode==HostileContactCase::hit) {
-                        const auto& audio=model->level2AudioEvents();
-                        require(std::any_of(audio.begin()+events,audio.end(),[](auto event) {return event.eventId==6;}),"contact omitted impact audio");
-                    }
                 }
                 model->advancePlayableCampaign({});model->finishPlayableCampaignFrame();
                 require(model->playerArmor()==expected,"retired hostile hit twice on adjacent frame");
             }
+        }
+        {
+            auto model=GameplayModelTestAccess::commonLoader(assets,1);
+            const auto contact=GameplayModelTestAccess::contact(*model,HostileContactCase::obstacle);
+            const auto events=model->level2AudioEvents().size();
+            model->advancePlayableCampaign({});
+            model->finishPlayableCampaignFrame();
+            const auto& audio=model->level2AudioEvents();
+            require(GameplayModelTestAccess::controlledShotRetired(*model,contact.first),
+                "obstacle did not intercept the hostile shot");
+            require(!model->damageFlashActive() && std::none_of(audio.begin()+events,audio.end(),
+                [](const auto& event) {return event.eventId==6;}),"obstacle triggered a player impact");
         }
         for (const auto order : {ContactOrder::allocation, ContactOrder::reversed}) {
             auto model = GameplayModelTestAccess::commonLoader(assets, 1);

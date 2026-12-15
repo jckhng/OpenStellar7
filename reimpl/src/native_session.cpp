@@ -4,6 +4,7 @@
 #include "stellar7/blackout_work.hpp"
 #include "stellar7/raster_point_work.hpp"
 #include "stellar7/sight_work.hpp"
+#include "gameplay_render_support.hpp"
 #include "stellar7/highscore_render.hpp"
 #include "stellar7/campaign_loader.hpp"
 #include "level1_reward_model_bank.hpp"
@@ -1213,7 +1214,8 @@ void NativeGameplaySession::renderSuccessPages() {
     const auto& player = level1Pages_ ? model_.level1State().player() : model_.level2Player();
     const auto& order = level1Pages_ ? model_.level1State().activeListOrder() : model_.level2ActiveListOrder();
     const auto& entities = level1Pages_ ? model_.level1State().entities() : model_.level2Entities();
-    const auto loopTick = level1Pages_ ? model_.level1State().loopTick() : model_.level2LoopTick();
+    const auto loopTick = level1Pages_ ? model_.level1State().loopTick()
+        : campaignSightTick(model_.level2LoopTick(), model_.campaignLevel(), playableCampaign_);
     SightRefreshInput refresh{{}, player.yaw};
     for (const auto index : order) {
         const auto& actor = entities.at(index);

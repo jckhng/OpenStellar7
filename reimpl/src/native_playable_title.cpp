@@ -58,6 +58,7 @@ NativeSessionDelivery NativeGameplaySession::advancePlayableTitle(const Gameplay
         || !assets_.cockpitSettings || workPacketBudget==0 || workPacketBudget>10000) {
         throw std::invalid_argument("playable title requires its retained campaign/device owners");
     }
+    const auto previousPressed=menuPressed_;
     auto input=requested;
     if(audio_->takeJoystickCancellation()) {
         menuPressed_.reset();menuCursor_.reset();menuArmed_=true;
@@ -168,6 +169,7 @@ NativeSessionDelivery NativeGameplaySession::advancePlayableTitle(const Gameplay
     const bool rawPointer=!pointerCancel&&audio_->playablePointerEnabled()&&input.pointer.has_value();
     std::optional<std::size_t> pointerActivated;
     const auto pollMenu=[&]() {
+        frame_.presentation=menuDialog_ ? menuDialog_->briefingPresentation() : nullptr;
         model_.finishMenuPoll();
         auto flipped=clock_.renderPageFlip(phase,{PageFlipSynchronization::enabled,pages_.frontPage(),pages_.backPage(),
             0x3d4,PageFlipLayout::recoveredStartup,PageFlipWaitDomain::retainedProgram},flipHorizon);
@@ -177,9 +179,9 @@ NativeSessionDelivery NativeGameplaySession::advancePlayableTitle(const Gameplay
                 ProjectedPoint{static_cast<std::int16_t>(menu_->cursorX()),static_cast<std::int16_t>(menu_->cursorY())});
         }
     };
-    const auto repaintMenu=[&]() {
+    const auto repaintMenu=[&](MainMenuPaint paint=MainMenuPaint::rebuild) {
         paintPlayableMainMenu(*pixels_,assets_.artGroups.at(0),assets_.titleFont,*menu_,menuPressed_,
-            pages_.backPage(),pages_.frontPage(),menuCursor_);
+            pages_.backPage(),pages_.frontPage(),menuCursor_,paint);
         if(!pointer) {menuCursor_=ProjectedPoint{static_cast<std::int16_t>(menu_->cursorX()),
             static_cast<std::int16_t>(menu_->cursorY())};}
     };
@@ -222,7 +224,9 @@ NativeSessionDelivery NativeGameplaySession::advancePlayableTitle(const Gameplay
         }
     }
     if(menuDialog_) {
-        const auto result=menuDialog_->advance({input.forward,input.reverse,confirm,input.left,input.right,input.exit,input.pointer},
+        NativeMenuInput dialogInput{input.forward,input.reverse,confirm,input.left,input.right,input.exit,input.pointer};
+        dialogInput.briefing=input.briefing;
+        const auto result=menuDialog_->advance(dialogInput,
             audio_->menuResources_->configuration,*highscoreTable_,highscoreStore_.get(),audio_->joystick_?&counter:nullptr);
         audio_->synchronizePlayableMusic(phase);
         if(result==MenuDialogResult::pending) {paintDialog();}
@@ -248,7 +252,8 @@ NativeSessionDelivery NativeGameplaySession::advancePlayableTitle(const Gameplay
         const auto poll=pointerWidgetPoll(menuPressed_,mainPointerHitBoxes(),position,
             down?PointerButton::held:PointerButton::released);
         menuPressed_=poll.pressed;pointerActivated=poll.activated;
-        repaintMenu();
+        const bool retained=audio_->menuFeatures_==NativeMenuFeatures::enhancedMenus && menuPressed_==previousPressed;
+        repaintMenu(retained ? MainMenuPaint::retained : MainMenuPaint::rebuild);
         if(pointerActivated) {menuPressed_=pointerActivated;}
         else {if(attemptAttract()) {return delivery;}pollMenu();return delivery;}
     }

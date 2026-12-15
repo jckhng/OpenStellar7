@@ -2,7 +2,7 @@
 #include "stellar7/ui_text_work.hpp"
 #include "stellar7/ui_fill_work.hpp"
 #include "stellar7/ui_panel_work.hpp"
-#include "stellar7/continue_work.hpp"
+#include "playable_menu_pages.hpp"
 #include "playable_joystick.hpp"
 #include "playable_pointer.hpp"
 #include <stdexcept>
@@ -13,7 +13,8 @@ namespace {
 constexpr std::size_t mouseOption=0,joystickOption=1,musicOption=2,soundsOption=3;
 constexpr std::int64_t controlFlipHorizon=240000;
 constexpr Viewport screen{0,319,0,199};
-constexpr std::int16_t buttonLeft=100,yesTop=63,noTop=99,continueTop=68;
+constexpr std::int16_t buttonLeft=100,confirmationTop=30,pauseTop=50;
+constexpr std::int16_t yesTop=confirmationTop+33,noTop=confirmationTop+69,continueTop=pauseTop+33;
 constexpr std::int16_t buttonRight=217,yesHeight=30,noHeight=33;
 constexpr std::int16_t widgetCenterX=161,upperCursorOffset=11,lowerCursorOffset=19;
 }
@@ -103,28 +104,26 @@ NativeSessionDelivery NativeGameplaySession::advanceGameplayControlDialog(const 
         const auto back=pages_.backPage(),front=pages_.frontPage();
         pixels_->apply(std::vector<IndexedPageEffect>{RadarPageCopy{front,back,{0,0},320,200}});
         const auto& art=assets_.artGroups.at(0);
-        const auto top=static_cast<std::int16_t>(pause?35:30);
+        const auto top=pause?pauseTop:confirmationTop;
         const UiPanelColors colors{{147,141,135,128,135,141,147},147,135,128};
-        pixels_->apply(dialogPanelPageEffects(art.at(12),{64,top,193,static_cast<std::uint16_t>(pause?100:110)},back));
+        pixels_->apply(dialogPanelPageEffects(art.at(12),{64,top,193,static_cast<std::uint16_t>(pause?70:110)},back));
         pixels_->apply(uiFillOperations({78,static_cast<std::int16_t>(top+10),165,16},156,back).effects);
         pixels_->apply(uiBevelOperations({78,static_cast<std::int16_t>(top+10),165,16},colors,back).effects);
-        const auto text=[&](std::string_view value,int y,std::uint8_t color) {
-            const auto width=uiTextWidthOperations(assets_.titleFont,UiFontLayout::fixed,value).width;
-            pixels_->apply(uiTextOperations(assets_.titleFont,UiFontLayout::fixed,value,
-                {static_cast<std::int16_t>(160-width/2),static_cast<std::int16_t>(y)},color,back,screen).effects);
+        const std::string_view heading=pause?"GAME PAUSED":controlDialog_==GameplaySystemAction::quit?"QUIT TO DOS?":"EXIT THIS MISSION?";
+        const auto width=uiTextWidthOperations(assets_.titleFont,UiFontLayout::fixed,heading).width;
+        pixels_->apply(uiTextOperations(assets_.titleFont,UiFontLayout::fixed,heading,
+            {static_cast<std::int16_t>(widgetCenterX-width/2),static_cast<std::int16_t>(top+15)},128,back,screen).effects);
+        const auto button=[&](std::string_view label,std::int16_t y,DialogButton style) {
+            const auto state=controlPressed_ && *controlPressed_==(style!=DialogButton::lower)
+                ? MenuWidgetState::pressed : MenuWidgetState::released;
+            pixels_->apply(dialogButtonEffects(art,assets_.titleFont,label,{buttonLeft,y},style,state,back));
         };
-        text(pause?"GAME PAUSED":controlDialog_==GameplaySystemAction::quit?"QUIT TO DOS?":"EXIT THIS MISSION?",top+15,128);
-        const auto button=[&](std::string_view label,int y,bool yes) {
-            const auto frame=yes?17U:19U;
-            pixels_->apply(uiBitmapOperations(art.at(frame),{buttonLeft,static_cast<std::int16_t>(y)},screen,back).effects);
-            if(controlPressed_&&*controlPressed_==yes) {
-                if(yes) {pixels_->apply(uiBitmapOperations(art.at(22),{120,static_cast<std::int16_t>(y+5)},screen,back).effects);}
-                else {pixels_->apply(continueVerticalBitmapOperations(art.at(22),{120,static_cast<std::int16_t>(y+12)},screen,back).effects);}
-            }
-            text(label,y+(yes?7:15),128);
-        };
-        button(pause?"CONTINUE":"YES",pause?continueTop:yesTop,true);
-        if(!pause) {button("NO",noTop,false);}
+        if(pause) {
+            button("CONTINUE",continueTop,DialogButton::single);
+        } else {
+            button("YES",yesTop,DialogButton::upper);
+            button("NO",noTop,DialogButton::lower);
+        }
         // The cursor hotspot follows the center of the reused Continue widget.
         const ProjectedPoint selected{widgetCenterX,static_cast<std::int16_t>(controlYes_
             ?(pause?continueTop:yesTop)+upperCursorOffset:noTop+lowerCursorOffset)};

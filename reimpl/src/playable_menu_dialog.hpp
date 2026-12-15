@@ -19,6 +19,7 @@ public:
         PreferenceLayout layout=PreferenceLayout::title, PlayableModelDetail sharedDetail = {},
         PlayableJoystick* joystick=nullptr);
     ProjectedPoint pointerPosition() const;
+    std::shared_ptr<const WorldPresentation> briefingPresentation() const;
     void cancelInteraction() noexcept;
     bool calibrationAvailable() const noexcept {return layout_==PreferenceLayout::title&&!pressed_&&!detailEditing_;}
     std::optional<std::uint16_t> menuCalibrationSaved(const CockpitSettings& configuration);

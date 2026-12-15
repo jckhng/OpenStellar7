@@ -36,7 +36,18 @@ std::unique_ptr<RecoveredFrontend> menu(const GameplayAssets& data,const NativeS
     FrameCopyProfile copy,CampaignExecution execution,std::shared_ptr<HighscoreStore> store={}) {
     auto result=std::make_unique<RecoveredFrontend>(data,startup,copy,10000,std::move(store),execution);
     for(unsigned calls=0;result->startup().phase()!=NativeStartupPhase::awaitingMenuDecision&&calls<10000;++calls) {
-        result->advanceStartup({});
+        if(result->startup().phase()!=NativeStartupPhase::awaitingMenuEntry) {
+            result->advanceStartup({});
+            continue;
+        }
+        const auto start=result->elapsedSamples();
+        std::vector<std::int16_t> streamed;
+        const auto entry=result->advanceStartup({},[&](const NativeSessionDelivery& chunk) {
+            require(chunk.firstSample==start+streamed.size() && chunk.presentations.empty(),
+                "menu entry moved a frame or lost the audio boundary");
+            streamed.insert(streamed.end(),chunk.samples.begin(),chunk.samples.end());
+        });
+        require(!streamed.empty() && streamed==entry.samples,"menu entry must stream contiguous audio while drawing");
     }
     require(result->startup().phase()==NativeStartupPhase::awaitingMenuDecision,"cold startup missed menu");
     return result;

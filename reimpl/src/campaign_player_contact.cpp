@@ -135,6 +135,7 @@ GameplayModel::CampaignPlayerContactResult GameplayModel::resolveCampaignPlayerC
                 playableCampaignFrames_ ? contactIdentity : level2EntityActorPoolSlots_[playerCollisionIndex];
             level2AudioEvents_.push_back({level2LoopTick_, 9});
             level2AudioEvents_.push_back({level2LoopTick_, 6});
+            startCampaignDamageFlash();
             level2PlayerArmor_ = playableCampaignFrames_
                 ? playableArmorAfterDamage(level2PlayerArmor_,5,level1_.systemTimers_[1]!=0
                     ? PlayableShield::active : PlayableShield::inactive)
@@ -188,6 +189,7 @@ GameplayModel::CampaignPlayerContactResult GameplayModel::resolveCampaignPlayerC
                     //08BC retains the Type4 pointer even after shield retirement.
                     constexpr std::int16_t contactDamageUnits=-25;
                     level2AudioEvents_.push_back({level2LoopTick_,6});
+                    startCampaignDamageFlash();
                     level2PlayerArmor_=playableArmorAfterDamage(level2PlayerArmor_,contactDamageUnits,
                         level1_.systemTimers_[1]!=0 ? PlayableShield::active : PlayableShield::inactive);
                 }
@@ -195,6 +197,7 @@ GameplayModel::CampaignPlayerContactResult GameplayModel::resolveCampaignPlayerC
                     [&]() {recordDestruction(contactPose,contactPose.position,6);retireContact();},
                     [&](const std::int16_t units) {
                         level2AudioEvents_.push_back({level2LoopTick_,6});
+                        startCampaignDamageFlash();
                         level2PlayerArmor_=playableArmorAfterDamage(level2PlayerArmor_,units,
                             level1_.systemTimers_[1]!=0 ? PlayableShield::active : PlayableShield::inactive);
                     });
@@ -217,6 +220,7 @@ GameplayModel::CampaignPlayerContactResult GameplayModel::resolveCampaignPlayerC
                 level2Player_.forwardVelocity;
             level2AudioEvents_.push_back({level2LoopTick_, 9});
             if (collisionType == 13) {
+                startCampaignDamageFlash();
                 level2PlayerArmor_ = playableCampaignFrames_
                     ? playableArmorAfterDamage(level2PlayerArmor_,32,level1_.systemTimers_[1]!=0
                         ? PlayableShield::active : PlayableShield::inactive)

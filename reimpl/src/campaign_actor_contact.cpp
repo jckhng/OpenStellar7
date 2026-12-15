@@ -108,6 +108,7 @@ GameplayModel::CampaignContactFlow GameplayModel::resolveCampaignActorContacts(
                 //09B4 applies signed Type4 damage only on a current overlap.
                 constexpr std::int16_t contactDamageUnits=-25;
                 level2AudioEvents_.push_back({level2LoopTick_,6});
+                startCampaignDamageFlash();
                 level2PlayerArmor_=playableArmorAfterDamage(level2PlayerArmor_,contactDamageUnits,
                     level1_.systemTimers_[1]!=0 ? PlayableShield::active : PlayableShield::inactive);
             }
@@ -139,6 +140,7 @@ GameplayModel::CampaignContactFlow GameplayModel::resolveCampaignActorContacts(
                     // which removes 100 armor and emits the shared impact
                     // sound. Native Level 3 route v30 records 296->196 at
                     // loop 1698 and repeats the contact on 1699/1700.
+                    startCampaignDamageFlash();
                     level2PlayerArmor_ = static_cast<std::int16_t>(
                         level2PlayerArmor_ - 100
                     );
@@ -304,10 +306,13 @@ GameplayModel::CampaignContactFlow GameplayModel::resolveCampaignActorContacts(
     }
     if (sourceRemoval < level2Entities_.size()) {
         level2PrefixGuards_.reset();
-        //04D8 calls0E7C for hostile shots; positive shielded calls return
-        //before its impact sound. Source-work receipts own their own audio.
-        if(playableCampaignFrames_&&level2EntityProjectilePoolSlots_[sourceRemoval]<level2ProjectilePoolSize_
-            &&level1_.systemTimers_[1]==0) {level2AudioEvents_.push_back({level2LoopTick_,6});}
+        if (sourceRemovalPlayerDamage != 0) {
+            // 05A9 calls 0E7C only on player contact. Event 6 precedes the shield check.
+            if (playableCampaignFrames_ && level2EntityProjectilePoolSlots_[sourceRemoval] < level2ProjectilePoolSize_) {
+                level2AudioEvents_.push_back({level2LoopTick_,6});
+            }
+            startCampaignDamageFlash();
+        }
         level2PlayerArmor_ = playableCampaignFrames_
             ? playableArmorAfterDamage(level2PlayerArmor_,static_cast<std::int16_t>(sourceRemovalPlayerDamage/4),
                 level1_.systemTimers_[1]!=0 ? PlayableShield::active : PlayableShield::inactive)

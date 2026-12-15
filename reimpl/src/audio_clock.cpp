@@ -844,6 +844,7 @@ public:
             throw std::invalid_argument("unsupported retained startup countdown poll");
         }
         for (std::uint64_t index = 0; index < operation.count; ++index) {
+            if (batchCountdown(index,operation.count,result)) { continue; }
             plain(1, result.total); //663B CALL87CA.
             dispatch(Operation::plain, result.total); //87CA MOV AX,[1DC1].
             const auto read = phase_.timer->globalCount;
@@ -1405,6 +1406,18 @@ public:
             throw std::invalid_argument("unsupported source logo handle-status poll");
         }
         for (std::uint64_t index = 0; index < operation.count; ++index) {
+            settle(result.total);
+            const auto status = phase_.callback->program->handleStatus;
+            if (status != 0xffff) {
+                constexpr std::int64_t statusPollCycles = 2; // CMP, JNE
+                const auto polls = batchPolls(operation.count - index, statusPollCycles, result.total);
+                if (polls != 0) {
+                    result.sequenceEndLastRead = status;
+                    result.sequenceEndPolls += polls;
+                    index += polls - 1;
+                    continue;
+                }
+            }
             dispatch(Operation::plain, result.total); //6651 CMP handle.status,FFFF.
             const auto read = phase_.callback->program->handleStatus;
             result.sequenceEndLastRead = read;
@@ -1540,6 +1553,7 @@ public:
             throw std::invalid_argument("unsupported retained Begin countdown poll");
         }
         for (std::uint64_t index = 0; index < operation.count; ++index) {
+            if (batchCountdown(index,operation.count,result)) { continue; }
             plain(1,result.total); //663B CALL87CA;6638 prologue is owned by caller.
             dispatch(Operation::plain,result.total); //87CA MOV AX,[1DC1].
             const auto read = phase_.timer->globalCount;
@@ -2826,6 +2840,30 @@ public:
     }
 
 private:
+    // After settle(), complete identical polls up to the next device boundary.
+    // A poll straddling an IRQ must still branch on the value read before it.
+    std::uint64_t batchPolls(std::uint64_t count, std::int64_t cycles, SoundBlasterClockStep& step) {
+        if (phase_.instructionKeyboardEdge) { return 0; }
+        const auto polls = std::min<std::uint64_t>(count, phase_.remainingCycles / cycles);
+        const auto cost = static_cast<std::int64_t>(polls) * cycles;
+        phase_.remainingCycles -= cost;
+        step.dispatches += cost;
+        checkHorizon();
+        return polls;
+    }
+
+    bool batchCountdown(std::uint64_t& index, std::uint64_t count, NormalWorkTiming& result) {
+        settle(result.total);
+        if (phase_.timer->globalCount == 0) { return false; }
+        constexpr std::int64_t countdownPollCycles = 5; // 663B..6640 including 87CA
+        const auto polls = batchPolls(count - index, countdownPollCycles, result.total);
+        if (polls == 0) { return false; }
+        result.countdownPolls += polls;
+        result.countdownLastRead = phase_.timer->globalCount;
+        index += polls - 1;
+        return true;
+    }
+
     void foregroundOplBlocks(const std::vector<SoundBlasterWorkBlock>& blocks, NormalWorkTiming& result) {
         for (const auto& block : blocks) {
             if (block.kind == SoundBlasterWorkKind::plain) {
@@ -3626,8 +3664,10 @@ PaletteClockTiming paletteClockTimingBound(const SoundBlasterClockPhase& phase,
         && phase.callback && phase.callback->domain==SoundBlasterCallbackDomain::sequence
         && phase.callback->program && phase.successAudio && phase.successAudio->stage==SuccessAudioStage::returned;
     const auto playableProgram = phase.playableCampaign && phase.callback && phase.callback->program;
+    const bool loaderBlack = request.start == 0 && request.count == vgaPaletteColors
+        && request.targetColor == 0 && request.intensity == 0 && level1LoaderPaletteProgram(phase);
     const auto maximumHorizon = playableProgram || playableStartupProgram(phase) || fadingProgram || retainedLevel1Program(phase) || retainedLevel2
-        || retainedLevel2RetryPaletteProgram(phase) ? maximumProgramPaletteHorizonCycles : maximumNormalWorkHorizonCycles;
+        || loaderBlack || retainedLevel2RetryPaletteProgram(phase) ? maximumProgramPaletteHorizonCycles : maximumNormalWorkHorizonCycles;
     if (horizonCycles <= 0 || horizonCycles > maximumHorizon) {
         throw std::invalid_argument("invalid bounded palette horizon");
     }

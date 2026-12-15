@@ -359,6 +359,7 @@ struct NativeMenuInput {
     std::optional<NativeJoystickSample> joystick;
     std::uint16_t sourceKey=0;
     bool calibrateJoystick=false;
+    BriefingAction briefing=BriefingAction::none;
 };
 
 // Sample compatibility admits accepted intro skip; recovered work retains menu
@@ -398,7 +399,8 @@ public:
     bool creditsActive() const noexcept;
     NativeSessionDelivery pollPlayableCredits(NativeMenuInput input,std::size_t workPacketBudget,
         const NativeDeliverySink& sink = {});
-    void enterMenu(NativeMenuEntryProfile profile, std::size_t workPacketBudget = 10000);
+    void enterMenu(NativeMenuEntryProfile profile, std::size_t workPacketBudget = 10000,
+        const NativeDeliverySink& sink = {});
     void beginGame(NativeMenuBeginProfile profile, std::size_t workPacketBudget = 10000);
     // Native Enter levels on the first widget; other menu controls reject.
     NativeMenuAction pollRecoveredMenu(NativeMenuInput input, std::size_t workPacketBudget = 10000,

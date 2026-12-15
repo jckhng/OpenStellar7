@@ -12,6 +12,7 @@ enum class PlayableSystemDomain { jumpOnly, timedBundle, decoyBundle, fullBundle
 enum class PlayableBombRefresh { none, deploy };
 enum class PlayableProxyRefresh { none, copyPlayerRecord };
 enum class PlayableScannerRefresh { none, active, inactive };
+inline constexpr unsigned playableDamageFadeTicks = 8;
 enum class PlayableShield { inactive, active };
 enum class PlayablePropulsion { ordinary, turbo };
 

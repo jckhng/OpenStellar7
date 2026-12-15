@@ -137,6 +137,15 @@ void retainedProgramPalette() {
         if(mutation==5) {invalid.callback->program.reset();}
         assert(rejects(invalid,source,damageFade,programHorizon));
     }
+    auto loader=incoming;
+    loader.sequenceSelection->level1DirectResetCompleted=false;
+    const PaletteRequest black{0,256,0,0};
+    assert(!rejects(loader,source,black,programHorizon));
+    assert(rejects(loader,source,{0,255,0,0},programHorizon));
+    assert(rejects(loader,source,{0,256,0,1},programHorizon));
+    assert(rejects(loader,source,{0,256,1,0},programHorizon));
+    loader.sequenceSelection->prepared.sequence.clear();
+    assert(rejects(loader,source,black,programHorizon));
     auto noCallback=incoming;noCallback.callback.reset();
     assert(rejects(noCallback,source,damageFade,programHorizon));
     assert(rejects(incoming,source,damageFade,programHorizon+1));

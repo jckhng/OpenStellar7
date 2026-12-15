@@ -45,6 +45,7 @@ public:
         checkCallback();return std::min(submitted(),estimated_.load(std::memory_order_acquire));
     }
 #ifdef STELLAR7_ENHANCED
+    std::uint64_t missingSamples() const {return missing_.load(std::memory_order_relaxed);}
     void setVolume(const unsigned percent) {
         if(percent>100) {throw std::invalid_argument("Playback volume must be0..100");}
         volume_.store(percent,std::memory_order_relaxed);
@@ -59,6 +60,9 @@ public:
     }
 #endif
     bool waitForInput() {return waitUntil([&] {return submitted()-consumed()<=inputLead;});}
+    // Story scene changes and menu construction can take longer than an input poll.
+    // Use the existing queue during the intro, leaving space for the next packet.
+    bool waitForIntro() {return waitUntil([&] {return submitted()-consumed()<=maximumQueued-packet;});}
     bool submit(const std::vector<std::int16_t>& samples) {
         for(std::size_t offset=0;offset<samples.size();) {
             const auto count=std::min(packet,samples.size()-offset);
@@ -71,7 +75,8 @@ public:
             queued_+=count;submitted_.fetch_add(count,std::memory_order_release);
             SDL_UnlockAudioDevice(device_);
             offset+=count;
-            if(!started_&&submitted()>=packet) {SDL_PauseAudioDevice(device_,0);started_=true;}
+            // Prime once through the first screen decode, within the normal input lead.
+            if(!started_&&submitted()>=inputLead) {SDL_PauseAudioDevice(device_,0);started_=true;}
             if(service_&&!service_()) {return false;}
         }
         return true;
@@ -119,6 +124,8 @@ private:
         std::memcpy(output,owner.queue_.data()+owner.head_,first*sizeof(std::int16_t));
         std::memcpy(output+first*sizeof(std::int16_t),owner.queue_.data(),(count-first)*sizeof(std::int16_t));
 #ifdef STELLAR7_ENHANCED
+        const auto requested=static_cast<std::size_t>(bytes)/sizeof(std::int16_t);
+        if(count<requested) {owner.missing_.fetch_add(requested-count,std::memory_order_relaxed);}
         const auto volume=owner.volume_.load(std::memory_order_relaxed);
         if(volume!=100) {
             for(std::size_t index=0;index<count;++index) {
@@ -142,6 +149,7 @@ private:
 #ifdef STELLAR7_ENHANCED
     bool suspended_=false;
     std::atomic<unsigned> volume_{100};
+    std::atomic<std::uint64_t> missing_{0};
     std::uint64_t pauseGeneration_=0;
 #endif
 };

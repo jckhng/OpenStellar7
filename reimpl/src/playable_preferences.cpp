@@ -1,4 +1,5 @@
 #include "playable_preferences.hpp"
+#include "playable_menu_pages.hpp"
 #include "stellar7/ui_bitmap_work.hpp"
 #include "stellar7/ui_text_work.hpp"
 
@@ -164,32 +165,19 @@ std::vector<IndexedPageEffect> preferencesPageEffects(const std::vector<IndexedB
         const auto control = static_cast<C>(item);
         if(layout==PreferenceLayout::inGame&&(control==C::difficulty||control==C::story)) {continue;}
         const auto origin = activeWidgets[item].origin;
-        bitmap(activeWidgets[item].style,origin.x,origin.y);
-        const bool livePlay=layout==PreferenceLayout::inGame&&control==C::exit;
-        if (pressed && *pressed==control) {
-            if(livePlay) {
-                //19 template: flags1 reverses source rows for sides and overlay.
-                const auto verticalBitmap=[&](const std::size_t frame,const int x,const int y) {
-                    auto flipped=art.at(frame);
-                    for(std::size_t row=0;row<flipped.height/2;++row) {
-                        for(std::size_t column=0;column<flipped.width;++column) {
-                            std::swap(flipped.pixels[row*flipped.width+column],
-                                flipped.pixels[(flipped.height-1-row)*flipped.width+column]);
-                        }
-                    }
-                    append(uiBitmapOperations(flipped,{static_cast<std::int16_t>(x),
-                        static_cast<std::int16_t>(y)},display,page).effects);
-                };
-                verticalBitmap(11,origin.x+14,origin.y+9);
-                verticalBitmap(11,origin.x+99,origin.y+9);
-                verticalBitmap(22,origin.x+20,origin.y+12);
-            } else {
-                bitmap(11,origin.x+(control==C::exit?10:106),origin.y+(control==C::exit?7:8));
-                if (control==C::exit) { bitmap(11,origin.x+104,origin.y+7); }
-                bitmap(control==C::exit?21:26,origin.x+(control==C::exit?20:10),origin.y+5);
-            }
+        const bool active=pressed && *pressed==control;
+        if(control==C::exit) {
+            const bool live=layout==PreferenceLayout::inGame;
+            append(dialogButtonEffects(art,titleFont,live?"PLAY":"EXIT",origin,
+                live?DialogButton::lower:DialogButton::single,
+                active?MenuWidgetState::pressed:MenuWidgetState::released,page));
+            continue;
         }
-        if (control==C::exit) { title(livePlay?"PLAY":"EXIT",origin.x+60,origin.y+(livePlay?15:7)); continue; }
+        bitmap(activeWidgets[item].style,origin.x,origin.y);
+        if(active) {
+            bitmap(11,origin.x+106,origin.y+8);
+            bitmap(26,origin.x+10,origin.y+5);
+        }
         fill(origin.x+31,origin.y+3,72,17,157);
         if (control==C::difficulty || control==C::story) {
             //1C8A..1CF9 expands the recessed field for both text baselines.

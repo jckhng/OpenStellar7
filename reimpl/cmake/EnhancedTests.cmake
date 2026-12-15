@@ -88,6 +88,11 @@ if(STELLAR7_ENHANCED)
     add_test(NAME stellar7_world_presentation_tests
         COMMAND stellar7_world_presentation_tests "${CMAKE_CURRENT_BINARY_DIR}")
     if(STELLAR7_TEST_RESOURCE_DIR)
+        add_executable(stellar7_briefing_inspector_tests tests/briefing_inspector_test.cpp)
+        target_include_directories(stellar7_briefing_inspector_tests PRIVATE src)
+        target_link_libraries(stellar7_briefing_inspector_tests PRIVATE stellar7_assets stellar7_player)
+        target_link_options(stellar7_briefing_inspector_tests PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/STACK:16777216>)
+        add_test(NAME stellar7_briefing_inspector_tests COMMAND stellar7_briefing_inspector_tests "${STELLAR7_TEST_RESOURCE_DIR}")
         add_executable(stellar7_enhanced_shortcuts_tests tests/sdl_startup_input_test.cpp
             src/enhanced_sdl.cpp src/gl_sdl_presenter.cpp)
         target_compile_definitions(stellar7_enhanced_shortcuts_tests PRIVATE STELLAR7_ENHANCED=1)

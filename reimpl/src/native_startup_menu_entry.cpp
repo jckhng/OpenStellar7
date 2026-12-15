@@ -51,7 +51,7 @@ const NativeStartupMenuEntryRun* NativeStartupSequence::recoveredMenuEntry() con
 }
 
 void NativeStartupSequence::enterMenu(const NativeMenuEntryProfile profile,
-    const std::size_t workPacketBudget) {
+    const std::size_t workPacketBudget, const NativeDeliverySink& sink) {
     if (phase_ != NativeStartupPhase::awaitingMenuEntry || !audio_ || !audio_->workPhase_
         || !audio_->credits_ || !audio_->fonts_ || !audio_->resources_) {
         throw std::logic_error("menu entry requires the retained credits return");
@@ -79,6 +79,12 @@ void NativeStartupSequence::enterMenu(const NativeMenuEntryProfile profile,
         const auto append = [&](ClockedPresentationWork work) {
             phase = work.timing.phase;
             run.samples.insert(run.samples.end(),work.audio.samples.begin(),work.audio.samples.end());
+            if (sink && !work.audio.samples.empty()) {
+                NativeSessionDelivery chunk;
+                chunk.firstSample = work.audio.firstSample;
+                chunk.samples = work.audio.samples;
+                sink(chunk);
+            }
             run.work.push_back(std::move(work));
         };
         const auto normal = [&](const std::vector<NormalWorkOperation>& operations) {

@@ -21,6 +21,8 @@ bool menuReady=true,menuKeyHeld=false;
 bool enhancedPanelOpen=false,paused=false,dialogOpen=false,prefsOpen=false;
 unsigned shortcutStep=0;
 bool usedCannonKey=false;
+unsigned briefingStep=0;
+bool briefingEntered=false,inspectionActive=false;
 #endif
 void require(bool value,const char* message) {if(!value) {throw std::runtime_error(message);}}
 SDL_Window* hiddenWindow(const char* title,int x,int y,int width,int height,Uint32 flags) {
@@ -47,9 +49,67 @@ void tap(SDL_Scancode scan,Uint16 modifiers=KMOD_NONE) {
 #define SDL_SetWindowTitle titleChanged
 #ifdef STELLAR7_ENHANCED
 #include "enhanced_sdl.hpp"
+#include "briefing_inspector.hpp"
 #endif
 namespace {
 #ifdef STELLAR7_ENHANCED
+void briefingMouse(Uint32 type, int x, int y, Uint8 button=SDL_BUTTON_LEFT) {
+    int width=0,height=0;
+    SDL_GetWindowSize(observedWindow,&width,&height);
+    SDL_Event event{};
+    event.type=type;
+    if (type==SDL_MOUSEMOTION) {
+        event.motion.x=x*width/320;
+        event.motion.y=y*height/200;
+    } else if (type==SDL_MOUSEWHEEL) {
+        event.wheel.y=1;
+    } else {
+        event.button.x=x*width/320;
+        event.button.y=y*height/200;
+        event.button.button=button;
+        event.button.clicks=1;
+    }
+    require(SDL_PushEvent(&event)==1,"briefing mouse event rejected");
+}
+bool exerciseBriefing() {
+    switch (briefingStep) {
+    case 0:tap(SDL_SCANCODE_RETURN);break;
+    case 1:if (!briefingEntered) { return true; } tap(SDL_SCANCODE_PAGEDOWN);break;
+    case 2:
+        if (!inspectionActive || observedTitle.find("PgUp/PgDn: Browse")==std::string::npos) { return true; }
+        briefingMouse(SDL_MOUSEBUTTONDOWN,160,80);
+        briefingMouse(SDL_MOUSEMOTION,190,90);
+        break;
+    case 3:
+        briefingMouse(SDL_MOUSEBUTTONUP,248,172);
+        briefingMouse(SDL_MOUSEBUTTONDOWN,160,80,SDL_BUTTON_RIGHT);
+        briefingMouse(SDL_MOUSEMOTION,175,78);
+        break;
+    case 4:
+        briefingMouse(SDL_MOUSEBUTTONUP,67,172,SDL_BUTTON_RIGHT);
+        briefingMouse(SDL_MOUSEBUTTONDOWN,275,40);
+        briefingMouse(SDL_MOUSEBUTTONUP,275,40);
+        break;
+    case 5:
+        briefingMouse(SDL_MOUSEWHEEL,0,0);
+        tap(SDL_SCANCODE_SPACE);
+        break;
+    case 6:tap(SDL_SCANCODE_ESCAPE);break;
+    case 7:tap(SDL_SCANCODE_TAB);break;
+    case 8:tap(SDL_SCANCODE_TAB);break;
+    case 9:tap(SDL_SCANCODE_PAGEUP);break;
+    case 10:if (inspectionActive) { return true; } tap(SDL_SCANCODE_LEFT);break;
+    case 11:tap(SDL_SCANCODE_RETURN);break;
+    case 12:
+        if (briefingEntered) { return true; }
+        // EXIT restores Begin. Repeat the original down/up route from there.
+        menuStep=0;
+        break;
+    default:return false;
+    }
+    ++briefingStep;
+    return true;
+}
 bool exerciseShortcuts() {
     switch(shortcutStep) {
     case 0:tap(SDL_SCANCODE_F12);break;
@@ -102,7 +162,11 @@ int observedPoll(SDL_Event* event) {
                 windowEvent(SDL_WINDOWEVENT_CLOSE);closeSent=true;
             }
             ++gameplayStep;
-        } else if(observedTitle.find("Arrows: Select | Enter: Activate")!=std::string::npos) {
+        } else if(observedTitle.find("Arrows: Select | Enter: Activate")!=std::string::npos
+            || observedTitle.find("PgUp/PgDn: Browse")!=std::string::npos) {
+#ifdef STELLAR7_ENHANCED
+            if (menuStep==1 && menuReady && exerciseBriefing()) { return SDL_PollEvent(event); }
+#endif
             if(!menuReady || menuStep>=3) {return SDL_PollEvent(event);}
             menuReady=false;
             if(menuStep==0) {tap(SDL_SCANCODE_DOWN);}
@@ -122,6 +186,16 @@ public:
         const bool menu=startup().phase()==stellar7::NativeStartupPhase::awaitingMenuDecision;
         const auto result=stellar7::RecoveredFrontend::advanceStartup(input,sink);
         if(menu) {
+#ifdef STELLAR7_ENHANCED
+            const auto& scene=frame().presentation;
+            briefingEntered=scene && scene->briefing;
+            inspectionActive=briefingEntered && scene->briefing->page==1;
+            if (briefingStep>=3 && briefingStep<=9) {
+                require(inspectionActive,"inspection changed page or activated a hidden button");
+                const auto inspecting=input.briefing==stellar7::BriefingAction::inspecting;
+                require(inspecting==(briefingStep!=7 && briefingStep!=9),"wrong mouse or keyboard inspection state");
+            }
+#endif
             if(input.down) {require(startup().menu().selection()==1,"Down did not select Briefing");}
             if(input.up) {require(startup().menu().selection()==0,"Up did not return to Begin");}
             // Do not send the next key until the recovered release gate has polled.
@@ -227,6 +301,7 @@ int main(int argc,char** argv) {
             require(status==0 && closeSent,"window close did not exit normally");
             if(!earlyClose) {require(menuStep==3 && gameplayStep==3 && gameplayFrames>=2 && keyEvents>=4,"keyboard route missed menu/Begin/focus/close");}
 #ifdef STELLAR7_ENHANCED
+            if(!earlyClose) {require(briefingStep==13,"Enhanced briefing route incomplete");}
             if(!earlyClose) {require(shortcutStep==13 && !enhancedPanelOpen && !dialogOpen && !prefsOpen,"Enhanced shortcut route incomplete");}
 #endif
             std::cout<<(earlyClose?"startup close":"intro/menu/Begin/focus/close")<<" PASS seconds="

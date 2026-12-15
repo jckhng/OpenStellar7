@@ -62,6 +62,7 @@ add_library(stellar7_core
     src/frame_tail_work.cpp
     src/gameplay.cpp
     src/gameplay_renderer.cpp
+    src/model_projection.cpp
     src/gameplay_render_support.cpp
     src/world_presentation.cpp
     src/spatial_scene.cpp
@@ -258,7 +259,7 @@ if(STELLAR7_ENHANCED)
     endif()
     option(STELLAR7_GL_HEADLESS_TESTS "Validate GL/GLES through software-only surfaceless EGL" OFF)
     target_link_libraries(stellar7_host PRIVATE Threads::Threads)
-    target_sources(stellar7_player PRIVATE src/enhanced_options.cpp)
+    target_sources(stellar7_player PRIVATE src/enhanced_options.cpp src/briefing_inspector.cpp)
     target_sources(stellar7_player PRIVATE src/destruction_audio.cpp)
     target_sources(stellar7_host PRIVATE src/enhanced_sdl.cpp)
     target_compile_definitions(stellar7_player PRIVATE STELLAR7_ENHANCED=1)

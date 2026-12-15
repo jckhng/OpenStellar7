@@ -256,7 +256,7 @@ std::vector<std::uint32_t> renderWorldPresentation(const IndexedScreen& frame,co
         return renderWorldPresentation(selected,scale,future.presentation?&future:nullptr,fraction);
     }
     std::vector<std::uint32_t> output(sourceWidth*sourceHeight*scale*scale);
-    if(scale==1||!frame.presentation) {patch(output,frame.palette,0,frame.pixels,scale);return output;}
+    if(scale==1||!frame.presentation||frame.presentation->briefing) {patch(output,frame.palette,0,frame.pixels,scale);return output;}
     const auto& scene=*frame.presentation;
     patch(output,frame.palette,0,scene.base,scale);
     const auto future=next&&compatible(frame,*next)?faces(*next->presentation):std::vector<const PresentationFace*>{};

@@ -202,84 +202,35 @@ No hosted CI service is required to build or contribute.
 
 ## Repository and release preparation
 
-This folder is the standalone source repository candidate. Release downloads are
-kept separately: upload them as GitHub Release assets, not ordinary Git files.
-Original data files, SDKs, profiles, private captures and machine-specific
-configuration stay outside the source history and runtime downloads. The two
-reviewed showcase recordings under media/ are included in the repository. Keep the MIT licence and all
-third-party notices. The source snapshot and download hashes are separate records.
+Keep game resources, private captures, saves, SDKs and machine-specific
+configuration out of Git and release downloads. The source tree includes
+two reviewed recordings in `media/`. Keep the project and third-party
+licences with their respective distributions.
 
-### Review before checking in
+1. Review the source changes and update the changelog, setup instructions
+   and [test record](TESTING.md#release-readiness).
+2. Refresh and audit the source snapshot from the repository root.
 
-1. Read README.md, BUILDING.md, CHANGELOG.md and docs/TESTING.md. Confirm the
-   first tag will be `v0.1.0-rc.1`, with GitHub's **prerelease** setting enabled.
-2. Run `python tools/prepare_source.py --check`, then review SOURCE_MANIFEST.json
-   and the matching release CHECKSUMS/release index. Python 3.9+ is only needed
-   for this maintainer check, not to build or run the game.
-3. Confirm `.gitignore` excludes local data/config, SDK/build outputs and archives.
-   `.gitattributes` deliberately prevents line-ending conversion of hashed files.
-4. Build/test as documented if you change source. Record failures and untested
-   hardware honestly. No CI setup, code signing or installer is required for this
-   initial prerelease. Stable 1.0 uses the [release readiness checklist](TESTING.md#release-readiness).
+   ```sh
+   python tools/prepare_source.py --write-manifest
+   python tools/prepare_source.py --check
+   git diff --check
+   ```
 
-### Initial check-in â€” only after review
+3. Review the staged files including `SOURCE_MANIFEST.json`. Commit the
+   reviewed tree. Run the [build and campaign checks](../BUILDING.md).
+   Record any checks skipped and the commit used for each result.
+4. Prepare one ZIP per platform with the Enhanced player, desktop and XR
+   launchers, platform OpenXR loader, notices and manifest. Validate the
+   extracted packages with `--verify-install`, check the `sourceCommit` and
+   file hashes in each manifest and generate `CHECKSUMS.sha256`. Keep release
+   archives outside Git. Rebuild if the runtime sources change.
+5. After review, push the source and target the verified commit when creating
+   the GitHub prerelease. Use tag `v0.1.0-rc.3`, title `OpenStellar7 0.1.0-rc.3`
+   and the matching changelog entry. Attach both ZIPs and the checksums.
+   GitHub supplies the source archives for the tag.
 
-These commands are instructions, not actions already performed. Run them from
-the repository root after accepting the candidate. Create an empty GitHub repository
-named OpenStellar7 without an automatic README/licence, then substitute its URL.
-
-```sh
-git init --initial-branch=main
-git add --dry-run .
-git add .
-git diff --cached --stat
-git diff --cached --check
-git diff --cached
-git commit -m "Prepare OpenStellar7 release candidate"
-git remote add origin YOUR_GITHUB_REPOSITORY_URL
-git push -u origin main
-```
-
-Inspect the staged file list/diff before the commit; `.gitignore` is a guard,
-not proof that files are safe. Never force-add original game data or local config.
-Do not use the surrounding development/harness repository as this project's root.
-
-The attributes retain existing source bytes and recognize CRLF during whitespace
-review. `git diff --cached --check` may still report a few existing trailing spaces
-or blank end lines in recovered code/tests and verbatim vendor licence files.
-Review these warnings; they are not hidden or automatically reformatted by source
-preparation. They do not prevent Git from committing the reviewed files.
-
-After reviewing source edits, refresh the snapshot explicitly:
-
-```sh
-python tools/prepare_source.py --write-manifest
-python tools/prepare_source.py --check
-python tools/prepare_source.py --archive dist/OpenStellar7-0.1.0-rc.1-source.zip
-```
-
-Archive output must be new. The tool excludes Git/build/profile directories and
-checks Git's tracked and untracked nonignored file list in an initialized repo.
-Force-added original assets or local configuration fail the audit. It never
-stages, commits, pushes or uploads files. Rebuild runtime archives after code
-changes; regenerating a source manifest does not qualify an existing executable.
-
-### GitHub prerelease â€” only after source review/push
-
-Create a draft release targeting the reviewed commit, use tag `v0.1.0-rc.1` and
-title `OpenStellar7 0.1.0-rc.1`, enable **Set as a pre-release**, and paste
-CHANGELOG.md as its description. Attach the Windows ZIP and Linux tar.gz,
-CHECKSUMS.sha256 and release-index.json from the matching prepared release folder.
-The optional standalone instructions can accompany them. Verify filenames/hashes
-before publishing; do not upload the whole development workspace or original data.
-
-GitHub-generated source archives come from the committed tree. The explicit source
-ZIP is the byte-checked prepared snapshot. If the reviewed commit changes any
-snapshot content, rebuild/re-audit the source archive and release identity records
-before uploading. Do not silently reuse earlier source hashes.
-
-Collect broader tester feedback on the prerelease. Mark missing tests NOT RUN;
-do not infer speech quality, input latency, controller comfort or a human campaign
-pass from automation. Promote to stable 1.0 only when the advertised scope and
-remaining blockers have been reviewed. XR may remain a separate experimental
-preview after desktop is stable.
+Record physical results separately. Automation cannot establish speech
+quality, input latency, controller comfort or a human campaign completion.
+Apply the [release checklist](TESTING.md#release-readiness) before promoting
+a desktop build to stable. XR can remain experimental.

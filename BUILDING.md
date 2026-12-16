@@ -14,7 +14,7 @@ distribution's C++ toolchain, CMake, Ninja, pkg-config and SDL2 development pack
 ```sh
 cmake -S reimpl -B build/enhanced -G Ninja -DCMAKE_BUILD_TYPE=Release \
   -DSTELLAR7_ENHANCED=ON \
-  '-DSTELLAR7_PACKAGE_VERSION=0.1.0-rc.1'
+  '-DSTELLAR7_PACKAGE_VERSION=0.1.0-rc.3'
 cmake --build build/enhanced --target stellar7 -j4
 cmake --install build/enhanced --prefix "$PWD/dist/Stellar7"
 ./dist/Stellar7/Play.sh --data-dir /path/to/original-data
@@ -28,7 +28,7 @@ Set `SDL2_DIR` to its CMake package directory when it is not discoverable.
 ```powershell
 cmake -S reimpl -B build/enhanced -G "Visual Studio 17 2022" -A x64 `
   -DSTELLAR7_ENHANCED=ON -DSDL2_DIR="$env:SDL2_DIR" `
-  '-DSTELLAR7_PACKAGE_VERSION=0.1.0-rc.1'
+  '-DSTELLAR7_PACKAGE_VERSION=0.1.0-rc.3'
 cmake --build build/enhanced --config Release --target stellar7
 cmake --install build/enhanced --config Release --prefix "$PWD/dist/Stellar7"
 ```
@@ -91,13 +91,9 @@ Hall/title and a new Begin with adjacent frames. The Easy route also exercises
 two Continues. Allow several minutes per route and run the group at integration
 milestones. See [coverage and limits](docs/TESTING.md#recorded-engine-coverage).
 
-CPack creates assets-free runtime archives. It does not publish them. Do not add
-your `datafile/`, profiles, private test evidence or original captures to archives.
-Windows enhanced builds also create `Play-gamepad.cmd` beside the build executable.
-To opt into Xbox/XInput in an installed desktop build, copy that script from
-`reimpl/windows/` beside the installed executable. The ordinary CPack archive
-retains its safe launcher; optional gamepad hardware qualification is separate.
-See [docs/CONTROLLERS.md](docs/CONTROLLERS.md).
+CPack creates desktop archives without game data. Enhanced Windows installs
+include `Play.cmd` with XInput and `Play-safe.cmd` without controller discovery.
+See [controller options](docs/CONTROLLERS.md).
 
 ## Developer diagnostics
 
@@ -153,11 +149,12 @@ disables SDL device discovery; OpenXR actions remain enabled. Close the terminal
 or clear these variables before a desktop run. Windows safe mode otherwise
 suppresses XR, and the authored world scale must be explicit.
 
-The Windows release bundles the XR-enabled executable with Play.cmd,
-Play-gamepad.cmd and Play-XR.cmd in one folder. Each launcher selects its own
-mode and profile. Ordinary CPack output is the desktop install layout. To assemble
-the combined release, include the XR launcher, official loader and its complete
-vendor notice set in that folder, then regenerate the exact package manifest.
-Source builds obtain the loader separately as described above. Linux release
-packages cover desktop play. Linux/macOS/handheld OpenXR remains unqualified.
-Existing profiles and filenames remain compatible with the project.
+For Linux, use a runtime supporting desktop OpenGL 3.3+, EGL,
+`XR_KHR_opengl_enable` and `XR_MNDX_egl_enable`. Set `STELLAR7_XR=1` and
+make `libopenxr_loader.so.1` available on the library path. A GLX-only
+runtime cannot use this binding.
+
+Both release ZIPs add the XR launcher, matching loader and vendor notices to
+the installed player. Windows also adds `Play-gamepad.cmd`. Rebuild the file
+manifest after adding these files. CPack alone creates the desktop layout.
+Keep game data, profiles and test evidence out of release archives.

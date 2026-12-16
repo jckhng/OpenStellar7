@@ -27,17 +27,26 @@ Separate Level 1 runs show the original and enhanced cockpits side by side.
 
 ## Download and play
 
-The prepared release is **0.1.0-rc.1**, a prerelease for wider testing. Windows
-desktop with OpenXR and Ubuntu 24.04 x86_64 desktop are supplied as two
-assets-free runtime archives. See [CHANGELOG.md](CHANGELOG.md)
-for filenames, validation scope and open checks. No GitHub download is available
-until the repository owner publishes the prepared release.
+Get the [published builds](https://github.com/jckhng/OpenStellar7/releases)
+or [build from source](BUILDING.md). The current source targets **0.1.0-rc.3**.
+Each [RC.3 ZIP](CHANGELOG.md) includes Enhanced desktop and experimental OpenXR.
+You supply the original game data.
 
-Extract the desktop archive, create `datafile/` beside the executable and put
-your supported original resources there. Run `Play.cmd` for Windows desktop play, `Play-XR.cmd` for experimental
-OpenXR, or `./Play.sh` on Linux. Alternatively pass `--data-dir PATH` to the launcher. The Windows
-package includes SDL2 and needs no separate Visual C++ runtime installation.
-The Linux binary needs system SDL2 and a compatible C++ runtime.
+1. Extract the ZIP and open the `Stellar7` folder.
+2. Create `datafile` beside the executable and put the 20 supported original
+   `.RES` files inside. You can also pass `--data-dir PATH` to the launcher.
+3. Start the desktop player or launch XR with a configured OpenXR runtime.
+
+| Platform | Desktop | Experimental XR |
+| --- | --- | --- |
+| Windows x64 | `Play.cmd` | `Play-XR.cmd` |
+| Ubuntu 24.04 x86_64 | `./Play.sh` | `./Play-XR.sh` |
+
+Windows bundles SDL2 and uses a static C++ runtime. Use `Play-safe.cmd` to
+disable controller discovery. Linux uses system SDL2 and C++ libraries.
+If needed, run `chmod +x stellar7 Play.sh Play-XR.sh` after extraction.
+Linux XR requires OpenGL 3.3+, EGL and a runtime supporting
+`XR_KHR_opengl_enable` and `XR_MNDX_egl_enable`.
 
 Use `stellar7 --supported-data` (`stellar7.exe` on Windows) to identify the
 supported resource edition. Original executables and saves are not required.
@@ -92,15 +101,11 @@ enhanced presentation change; original presentation retains its four-pose cycle.
 
 ## Status
 
-This is the OpenStellar7 0.1.0-rc.1 prerelease, pending broader physical testing.
-The owner has played parts of the game; a complete human campaign pass has not
-been established. Campaign and menu features are implemented, with bounded
-original comparisons and retained route
-tests. Automated retained runs complete all seven levels on Easy, Standard and
-Hard, reach the ending and high-score hall, and start a new game. The Easy run
-also exercises death and Continue. See [docs/TESTING.md](docs/TESTING.md) for
-coverage and the physical playtest checklist.
-XR is separately experimental.
+RC.3 is a prerelease for wider testing. Automated Easy, Standard and Hard
+runs complete all seven levels, reach the ending and high-score hall, and
+start a new game. Easy also exercises death and Continue. A full human
+playthrough is still pending. See the [test record](docs/TESTING.md) for
+coverage and the physical playtest checklist. XR remains experimental.
 
 Developer guidance covers runtime ownership, contributing and publication.
 See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
@@ -122,8 +127,8 @@ See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 - XR is experimental: controller actions have automated coverage but need live
   Pico/SteamVR validation. XR scene interpolation is incomplete; authored
   cockpit/world scale and comfort need headset validation.
-- Xbox/XInput has a separate software/windowed opt-in launcher; the safe launcher
-  still disables device enumeration. Real-device mapping/hotplug checks are open.
+- Enhanced on Windows enables XInput by default. `Play-gamepad.cmd` selects
+  windowed gamepad mode. Real-device mapping and hotplug checks are open.
 - A matched original DOS replay of the reported live-sandsled guardian arrival is
   still missing. Controlled retained tests cover the repaired object-list boundary.
 - Presentation effects and the new enclosed spatial cabin do not change hitboxes

@@ -22,6 +22,16 @@ Do not publish original data or private profiles with a bug report.
 | P07 | Jump, shield, decoy and remaining available abilities | Controls/HUD/audio correspond to action; no rejection or crash on supported use |
 
 
+### RC.3 spot checks
+
+- In the Enhanced briefing, browse pages, drag, pan and zoom for a minute
+  with music on. Check that music stays steady, Tab expands the model,
+  Space pauses rotation and Escape returns to the dossier.
+- Take a projectile hit with and without a shield. Both should flash and
+  sound. Only the unshielded hit should reduce armor. A projectile stopped
+  by scenery should produce neither player cue.
+- Check the sky gradient, zoom and quit confirmation in both desktop views.
+
 ## Original-presentation control coverage
 
 The resource-backed `stellar7_playable_keyboard_controls_tests` exercises actual
@@ -58,7 +68,7 @@ unqualified. Gameplay mouse steering and shortcuts outside ordinary gameplay
 are not covered by this cohort. Full-campaign fixtures do not substitute for
 this control coverage.
 
-## Campaign pass: required before desktop 1.0
+## Campaign pass before a stable desktop release
 
 Complete one uninterrupted Easy campaign through the ending, Hall/title and a
 new BEGIN. Include a normal death and Continue/retry. Record each level and
@@ -109,20 +119,21 @@ separate from your development-host playtest; its prepared kit records the detai
 
 ## Release readiness
 
-The first prerelease is v0.1.0-rc.1. Partial owner playtesting and automated
-coverage are recorded separately. Use the accompanying release-index.json and
-CHECKSUMS.sha256 to identify the packaged source and binaries.
+For 0.1.0-rc.3, record the package hash from `CHECKSUMS.sha256` and the
+`sourceCommit` in the extracted `manifest.json`. The previous campaign
+runs on Windows and Ubuntu 24.04 used engine commit `4f488c3`. All three
+difficulties passed on each platform. Physical sign-off is separate.
 
 | Gate | Required result | Owner/status |
 | --- | --- | --- |
-| Source boundary | Standalone Windows/Linux build from the repository root; no dependency on private harness files | Use the matching release-index.json for this snapshot's results |
+| Source boundary | Standalone Windows/Linux build from the repository root; no dependency on private harness files | Record the source commit and verify both package manifests |
 | Distribution audit | Original resources, captures, profiles, binaries, SDKs and local paths/config absent; third-party notices retained | Source and runtime archive audits passed |
 | Recent engine regression | Fresh retained full campaign after the latest allocation/list changes, plus focused state/render/audio checks | All three difficulties have seven-level regressions; legacy AD04 mismatch remains documented below |
 | Clean Windows | Assets-free install/data import/writable profile/launch on a separate Windows10/11 x64 system without development tools | Tester + release review, open |
 | Desktop physical | TESTING P01-P07 and C01-C07, no blocker | Primary tester, open |
 | Optional controller/Linux claims | Real device/display/audio checks, or restrict release claims to checked scope | Open/limited |
 | XR | TESTING X01-X07 and known limitations clearly stated | Separate preview, open |
-| Final candidate freeze | Exact source/runtime hashes, matching notices/checklist and no unexplained changes after testing | Local RC freeze; see accompanying release-index.json and CHECKSUMS.sha256; stable tag pending |
+| Final candidate freeze | Exact source/runtime hashes, matching notices/checklist and no unexplained changes after testing | Match the two ZIP hashes and source commit before tagging |
 
 ### Recorded engine coverage
 
@@ -253,6 +264,5 @@ rows must be reported. Full campaign/menus must work within the documented data,
 platform and difficulty scope. Remaining cosmetic/fidelity differences can be
 listed. Narrowly qualified automated results cannot stand in for physical checks.
 
-Public 1.0 and the XR preview can have separate readiness decisions. Do not hold
-the desktop source release on experimental motion-controller qualification; do not
-describe XR as stable merely because desktop passed.
+Assess the desktop release and the XR preview separately. Experimental motion
+controllers can remain in testing after the desktop player reaches stable.

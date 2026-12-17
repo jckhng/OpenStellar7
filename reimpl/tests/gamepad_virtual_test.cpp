@@ -31,7 +31,7 @@ int main() try {
     require(device>=0&&SDL_IsGameController(device),"virtual Xbox-style controller was not recognized");
     auto* joystick=SDL_JoystickOpen(device);require(joystick!=nullptr,"virtual joystick open failed");
     struct Close {SDL_Joystick* value;~Close() {SDL_JoystickClose(value);}} close{joystick};
-    const stellar7::BitmapFont font{};stellar7::EnhancedSdl host({},font,25);
+    stellar7::EnhancedSdl host({},25);
     const auto poll=[&]() {SDL_JoystickUpdate();SDL_GameControllerUpdate();host.poll(true);};
     poll();
     require(SDL_JoystickSetVirtualButton(joystick,SDL_CONTROLLER_BUTTON_A,1)==0,"virtual A input failed");poll();

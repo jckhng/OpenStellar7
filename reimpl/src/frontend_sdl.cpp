@@ -97,7 +97,7 @@ public:
             if(!directory) {throw std::runtime_error(SDL_GetError());}
             path=std::filesystem::u8path(directory.get())/"enhanced.cfg";
         }
-        enhanced_=std::make_unique<EnhancedSdl>(path,assets.scoreFont,options.nativeGameRate);
+        enhanced_=std::make_unique<EnhancedSdl>(path,options.nativeGameRate);
         enhancedHostTrace("creating window");
         window_.reset(enhancedHostCall("SDL_CreateWindow",[&] {
             const auto graphics=enhancedGraphics();
@@ -832,7 +832,7 @@ private:
         bool nativePanel=false;
 #ifdef STELLAR7_ENHANCED
         nativePanel=enhanced_->panelOpen();
-        if(nativePanel) {enhanced_->draw(pixels_);}
+        if(nativePanel) {enhanced_->draw(pixels_,*briefingAssets_);}
 #ifdef STELLAR7_OPENXR_HOST
         if(xr_&&nativePanel) {xr_->optionsPanel({pixels_.begin(),pixels_.end()});}
 #endif

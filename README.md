@@ -19,8 +19,8 @@ same steering, hitboxes and damage rules.
   effects for weapons and explosions.
 - **Interactive briefings.** Inspect animated enemy models before a mission.
   Rotate, tilt, pan and zoom, or expand a model with Tab.
-- **Display and controls.** F12 opens a basic menu for display settings
-  and control bindings. F10 still opens the original game preferences.
+- **Display and controls.** F12 opens Enhanced settings for display, camera,
+  effects, audio, keyboard and gamepad. F10 opens the original game preferences.
   Use + and - to adjust game speed without changing audio pitch.
 - **Experimental OpenXR.** Look around an enclosed 3D cockpit with
   head tracking, stereo depth, ground detail and lighting.
@@ -91,6 +91,12 @@ High scores/preferences persist; mid-campaign save/resume is not implemented.
 Arrows drive, Space fires, Tab cycles abilities and Enter activates one.
 Enhanced also accepts W/A/D for driving. F9 switches cockpit and chase
 views, F10 opens game preferences and F12 opens Enhanced options.
+
+In F12, use the arrow keys or D-pad to navigate and Enter or A to select.
+Click a slider or use Left and Right to adjust it. Escape or B goes back.
+Choose Keyboard or Gamepad → Buttons to reassign a control. Delete, Y
+or right-click clears it. Defaults resets only that device after confirmation.
+Press Escape to cancel an assignment, or Back and Start together on a gamepad.
 
 In the Enhanced desktop briefing, use Page Up/Down to browse dossiers.
 Drag a visible model to turn and tilt it, right-drag to pan, and scroll to zoom.

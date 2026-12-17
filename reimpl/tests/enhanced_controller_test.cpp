@@ -45,8 +45,7 @@ void environment(const char* name,const char* value) {
 int main(int argc,char** argv) try {
     environment("STELLAR7_SAFE_MODE","0");
     environment("STELLAR7_HOST_CONTROLLERS","1");environment("STELLAR7_HOST_RENDERER","software");
-    const stellar7::BitmapFont font{};
-    stellar7::EnhancedSdl host({},font,25);
+    stellar7::EnhancedSdl host({},25);
     require(opened==1,"initial controller scan missing");
     for(unsigned poll=0;poll<500;++poll) {host.poll(true);}
     require(opened==1&&enumerated==1,"unavailable controller reopened on every source poll");
@@ -65,13 +64,62 @@ int main(int argc,char** argv) try {
     require(!host.held(stellar7::EnhancedAction::fire),"focus return bypassed neutral gate");
     buttons.fill(0);host.poll(true);axis=-32768;host.poll(true);
     require(host.held(stellar7::EnhancedAction::left),"controller axis input missing");
+    axis=0;buttons.fill(0);
+    const auto sendButton=[&](SDL_GameControllerButton button,bool down) {
+        SDL_Event event{};event.type=down?SDL_CONTROLLERBUTTONDOWN:SDL_CONTROLLERBUTTONUP;
+        event.cbutton.which=42;event.cbutton.button=static_cast<Uint8>(button);
+        buttons[button]=down?1:0;
+        host.event(event,true,nullptr);
+        host.servicePanel(nullptr,true);
+    };
+    const auto pad=[&](SDL_GameControllerButton button) {
+        sendButton(button,true);sendButton(button,false);
+    };
+    const auto cancelChord=[&](SDL_GameControllerButton first,SDL_GameControllerButton second) {
+        sendButton(first,true);sendButton(second,true);
+        sendButton(second,false);sendButton(first,false);
+        require(host.panelOpen(),"capture cancellation closed F12");
+    };
+    pad(SDL_CONTROLLER_BUTTON_BACK);
+    pad(SDL_CONTROLLER_BUTTON_DPAD_RIGHT);pad(SDL_CONTROLLER_BUTTON_DPAD_DOWN);pad(SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+    pad(SDL_CONTROLLER_BUTTON_A); // Gamepad
+    pad(SDL_CONTROLLER_BUTTON_DPAD_RIGHT);
+    require(host.options().controller==stellar7::EnhancedController::original,"gamepad mode did not cycle");
+    pad(SDL_CONTROLLER_BUTTON_DPAD_DOWN);pad(SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+    pad(SDL_CONTROLLER_BUTTON_A);pad(SDL_CONTROLLER_BUTTON_A); // Buttons, then Left
+    cancelChord(SDL_CONTROLLER_BUTTON_BACK,SDL_CONTROLLER_BUTTON_START);
+    require(host.options().bindings[0].button=="dpleft","cancel chord assigned a button");
+    pad(SDL_CONTROLLER_BUTTON_A);pad(SDL_CONTROLLER_BUTTON_A);
+    require(host.options().bindings[0].button=="dpleft","gamepad capture accepted a duplicate");
+    pad(SDL_CONTROLLER_BUTTON_LEFTSTICK);
+    require(host.options().bindings[0].button=="leftstick","gamepad capture failed");
+    pad(SDL_CONTROLLER_BUTTON_B);pad(SDL_CONTROLLER_BUTTON_B);
+    require(host.panelOpen(),"nested Back did not return to the F12 panel");
+    pad(SDL_CONTROLLER_BUTTON_B);
+    require(!host.panelOpen(),"gamepad Back did not resume");
+    pad(SDL_CONTROLLER_BUTTON_BACK);
+    pad(SDL_CONTROLLER_BUTTON_DPAD_DOWN);pad(SDL_CONTROLLER_BUTTON_DPAD_DOWN);
+    pad(SDL_CONTROLLER_BUTTON_A); // Keyboard
+    const auto checkCancelled=[&]() {
+        SDL_KeyboardEvent key{};key.keysym.scancode=SDL_SCANCODE_R;
+        host.key(key,nullptr);
+        require(host.panelOpen()&&host.binding(stellar7::EnhancedAction::left)==SDL_SCANCODE_A,
+            "keyboard capture remained active after cancellation");
+    };
+    pad(SDL_CONTROLLER_BUTTON_A);
+    cancelChord(SDL_CONTROLLER_BUTTON_BACK,SDL_CONTROLLER_BUTTON_START);checkCancelled();
+    pad(SDL_CONTROLLER_BUTTON_A);
+    cancelChord(SDL_CONTROLLER_BUTTON_START,SDL_CONTROLLER_BUTTON_BACK);checkCancelled();
+    pad(SDL_CONTROLLER_BUTTON_A);pad(SDL_CONTROLLER_BUTTON_BACK);checkCancelled();
+    pad(SDL_CONTROLLER_BUTTON_B);require(host.panelOpen(),"cancel skipped the Keyboard page");
+    pad(SDL_CONTROLLER_BUTTON_B);require(!host.panelOpen(),"could not resume after cancelling capture");
     axis=0;connected=false;failOpen=true;host.poll(true);
     const auto disconnectedOpens=opened;
     for(unsigned poll=0;poll<500;++poll) {host.poll(true);}
     require(closed==1&&opened==disconnectedOpens&&!host.held(stellar7::EnhancedAction::left),
         "disconnected controller retained input or repeated open");
     environment("STELLAR7_HOST_CONTROLLERS","0");
-    stellar7::EnhancedSdl disabled({},font,25);disabled.event(added,true,nullptr);disabled.poll(true);
+    stellar7::EnhancedSdl disabled({},25);disabled.event(added,true,nullptr);disabled.poll(true);
     require(opened==disconnectedOpens,"disabled input policy still opened a controller");
     stellar7::ControllerInput external;external.connected=true;disabled.externalInput(external,true,nullptr);
     external.set(stellar7::ControllerButton::fire,true);external.set(stellar7::ControllerButton::confirm,true);
@@ -98,12 +146,21 @@ int main(int argc,char** argv) try {
     const auto path=std::filesystem::u8path(argv[1])/("view-bindings-"+std::to_string(std::chrono::steady_clock::now().time_since_epoch().count())+".cfg");
     auto options=stellar7::EnhancedOptions{};options.bindings[static_cast<std::size_t>(stellar7::EnhancedAction::fire)].key="F9";
     stellar7::EnhancedOptionsStore(path).save(options);
-    stellar7::EnhancedSdl custom(path,font,25);
+    stellar7::EnhancedSdl custom(path,25);
     require(!custom.key(view,nullptr)&&custom.binding(stellar7::EnhancedAction::fire)==SDL_SCANCODE_F9
         &&custom.view()==stellar7::EnhancedView::cockpit,"camera stole an existing F9 binding");
     SDL_KeyboardEvent panel{};panel.keysym.scancode=SDL_SCANCODE_F12;custom.key(panel,nullptr);
-    panel.keysym.scancode=SDL_SCANCODE_DOWN;
-    for(unsigned row=0;row<10;++row) {custom.key(panel,nullptr);}
+    panel.keysym.scancode=SDL_SCANCODE_RETURN;custom.key(panel,nullptr); // Display
+    panel.keysym.scancode=SDL_SCANCODE_DOWN;custom.key(panel,nullptr);custom.key(panel,nullptr);
+    panel.keysym.scancode=SDL_SCANCODE_RETURN;custom.key(panel,nullptr);
+    require(custom.options().renderScale==1,"world resolution did not cycle");
+    panel.keysym.scancode=SDL_SCANCODE_RIGHT;custom.key(panel,nullptr);
+    panel.keysym.scancode=SDL_SCANCODE_RETURN;custom.key(panel,nullptr);
+    require(custom.options().presentationRate==120,"presentation rate did not cycle");
+    panel.keysym.scancode=SDL_SCANCODE_ESCAPE;custom.key(panel,nullptr);
+    require(custom.panelOpen(),"Escape closed options from Display");
+    panel.keysym.scancode=SDL_SCANCODE_RIGHT;custom.key(panel,nullptr);
+    panel.keysym.scancode=SDL_SCANCODE_RETURN;custom.key(panel,nullptr); // Camera
     panel.keysym.scancode=SDL_SCANCODE_RIGHT;custom.key(panel,nullptr);
     require(custom.view()==stellar7::EnhancedView::chase&&custom.binding(stellar7::EnhancedAction::fire)==SDL_SCANCODE_F9,
         "F12 camera setting failed or changed the custom binding");
@@ -118,8 +175,13 @@ int main(int argc,char** argv) try {
     for(unsigned repeat=0;repeat<20;++repeat) {custom.key(panel,nullptr);}
     require(custom.options().camera.height==stellar7::ChaseOptions::minimumHeight,"chase height exceeded its bound");
     require(custom.binding(stellar7::EnhancedAction::fire)==SDL_SCANCODE_F9,"camera options changed held control bindings");
+    panel.keysym.scancode=SDL_SCANCODE_ESCAPE;custom.key(panel,nullptr);
+    panel.keysym.scancode=SDL_SCANCODE_LEFT;custom.key(panel,nullptr);
+    panel.keysym.scancode=SDL_SCANCODE_DOWN;custom.key(panel,nullptr);
+    panel.keysym.scancode=SDL_SCANCODE_RETURN;custom.key(panel,nullptr); // Effects
+    panel.keysym.scancode=SDL_SCANCODE_RIGHT;custom.key(panel,nullptr);
+    require(custom.options().scene.cockpit==stellar7::CockpitStyle::spatial,"software mode changed the GL cockpit");
     environment("STELLAR7_GRAPHICS","opengl");
-    panel.keysym.scancode=SDL_SCANCODE_DOWN;custom.key(panel,nullptr);custom.key(panel,nullptr);
     panel.keysym.scancode=SDL_SCANCODE_RIGHT;custom.key(panel,nullptr);
     require(custom.options().scene.cockpit==stellar7::CockpitStyle::original,"F12 cockpit style did not toggle");
     panel.keysym.scancode=SDL_SCANCODE_DOWN;custom.key(panel,nullptr);

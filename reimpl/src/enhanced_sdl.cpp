@@ -2,22 +2,13 @@
 #include "enhanced_runtime.hpp"
 #include "enhanced_diagnostics.hpp"
 #include "stellar7/native_game_rate.hpp"
-#include <cctype>
 #include <iostream>
 
 namespace stellar7 {
 namespace {
-enum class NativeRow { fullscreen,aspect,scaling,filter,resolution,displayRate,speed,controller,deadzone,volume,view,chaseDistance,chaseHeight,resetControls,cockpitStyle,groundDetail,localLights,count };
-constexpr std::size_t nativeRows=static_cast<std::size_t>(NativeRow::count);
-constexpr std::size_t rowCount=nativeRows+2*enhancedActionCount,visibleRows=11;
+using enhancedPanel::Control;
 constexpr Uint64 repeatDelayMilliseconds=300,repeatIntervalMilliseconds=100;
 constexpr int displayWidth=320,displayHeight=240,sourceHeight=200;
-constexpr int panelLeft=8,panelRight=316,rowTop=35,rowHeight=12,decreaseX=272,increaseX=296;
-constexpr SDL_Rect closeBounds{256,4,60,14},previousPageBounds{232,18,24,14},nextPageBounds{292,18,24,14};
-constexpr std::uint32_t background=0xff101824,foreground=0xffe4ebf4,accent=0xffffd060,dim=0xff95a9c4;
-bool contains(const SDL_Rect& bounds,const float x,const float y) {
-    return x>=bounds.x&&x<bounds.x+bounds.w&&y>=bounds.y&&y<bounds.y+bounds.h;
-}
 bool reserved(SDL_Scancode key) {
     return key==SDL_SCANCODE_F10||key==SDL_SCANCODE_F6||key==SDL_SCANCODE_F7||key==SDL_SCANCODE_F8
         ||key==SDL_SCANCODE_F11||key==SDL_SCANCODE_F12;
@@ -34,14 +25,20 @@ bool allowedKey(std::size_t action,SDL_Scancode key) {
     }
     return true;
 }
-std::string upper(std::string text) {
-    for(auto& value:text) {value=static_cast<char>(std::toupper(static_cast<unsigned char>(value)));}
-    return text;
+void migrateLegacyKeys(EnhancedOptions& options) {
+    auto& reverse=options.bindings[static_cast<std::size_t>(EnhancedAction::reverse)].key;
+    auto& cannon=options.bindings[static_cast<std::size_t>(EnhancedAction::superPrimary)].key;
+    const auto& menu=options.bindings[static_cast<std::size_t>(EnhancedAction::menu)].key;
+    // Old and current profiles share a format. Escape identifies the former default layout.
+    if(menu=="Escape"&&reverse=="S"&&cannon=="X") {
+        reverse="Down";
+        cannon="S";
+    }
 }
 }
-EnhancedSdl::EnhancedSdl(std::filesystem::path path,const BitmapFont& font,const unsigned gameRate)
-    :store_(std::move(path)),font_(font) {
-    try {options_=store_.load();validateBindings();}
+EnhancedSdl::EnhancedSdl(std::filesystem::path path,const unsigned gameRate)
+    :store_(std::move(path)) {
+    try {options_=store_.load();migrateLegacyKeys(options_);validateBindings();}
     catch(const std::exception& error) {
         std::cerr<<"Enhanced options: "<<error.what()<<'\n';options_=EnhancedOptions{};
         validateBindings();loaded_=false;message_="OPTIONS NOT LOADED - USING DEFAULTS";
@@ -59,13 +56,6 @@ EnhancedSdl::EnhancedSdl(std::filesystem::path path,const BitmapFont& font,const
 }
 EnhancedSdl::~EnhancedSdl() {closeController();}
 void EnhancedSdl::validateBindings() {
-    auto& reverse=options_.bindings[static_cast<std::size_t>(EnhancedAction::reverse)].key;
-    auto& cannon=options_.bindings[static_cast<std::size_t>(EnhancedAction::superPrimary)].key;
-    if(reverse=="S"&&cannon=="X") {
-        // Translate the old default pair. Other custom assignments retain their meaning.
-        reverse="Down";
-        cannon="S";
-    }
     for(std::size_t index=0;index<enhancedActionCount;++index) {
         auto& value=options_.bindings[index];
         keys_[index]=value.key=="none"?SDL_SCANCODE_UNKNOWN:SDL_GetScancodeFromName(value.key.c_str());
@@ -146,44 +136,57 @@ void EnhancedSdl::save(SDL_Window* window) {
     catch(const std::exception& error) {message_="OPTIONS NOT SAVED";std::cerr<<error.what()<<'\n';}
 }
 void EnhancedSdl::rate(const unsigned value,SDL_Window* window) {options_.gameRate=value;dirty_=true;save(window);}
-void EnhancedSdl::adjust(const int direction,SDL_Window* window) {
-    switch(static_cast<NativeRow>(selected_)) {
-    case NativeRow::fullscreen:fullscreen(window,!options_.fullscreen);break;
-    case NativeRow::aspect:options_.aspect=options_.aspect==EnhancedAspect::display4by3?EnhancedAspect::sourcePixels:EnhancedAspect::display4by3;break;
-    case NativeRow::scaling:options_.scaling=options_.scaling==EnhancedScaling::fit?EnhancedScaling::integer:EnhancedScaling::fit;break;
-    case NativeRow::filter:options_.filter=options_.filter==EnhancedFilter::sharp?EnhancedFilter::smooth:EnhancedFilter::sharp;filterHint();textureChanged_=true;break;
-    case NativeRow::resolution: {
+void EnhancedSdl::setSlider(Control control,int value,SDL_Window* window) {
+    const auto range=enhancedPanel::sliderRange(control);
+    value=std::clamp(value,range.minimum,range.maximum);
+    switch(control) {
+    case Control::deadzone:options_.deadzone=value;break;
+    case Control::volume:options_.volume=value;options_.muted=false;break;
+    case Control::chaseDistance:options_.camera.distance=value;break;
+    case Control::chaseHeight:options_.camera.height=value;break;
+    default:return;
+    }
+    dirty_=true;save(window);
+}
+void EnhancedSdl::adjust(const Control control,const int direction,SDL_Window* window) {
+    switch(control) {
+    case Control::fullscreen:fullscreen(window,!options_.fullscreen);break;
+    case Control::aspect:options_.aspect=options_.aspect==EnhancedAspect::display4by3?EnhancedAspect::sourcePixels:EnhancedAspect::display4by3;break;
+    case Control::scaling:options_.scaling=options_.scaling==EnhancedScaling::fit?EnhancedScaling::integer:EnhancedScaling::fit;break;
+    case Control::filter:options_.filter=options_.filter==EnhancedFilter::sharp?EnhancedFilter::smooth:EnhancedFilter::sharp;filterHint();textureChanged_=true;break;
+    case Control::resolution: {
         constexpr std::array<unsigned,3> scales{1,2,4};
         const auto index=std::find(scales.begin(),scales.end(),options_.renderScale)-scales.begin();
         options_.renderScale=scales[(static_cast<int>(index)+direction+3)%3];textureChanged_=true;break;
     }
-    case NativeRow::displayRate: {
+    case Control::displayRate: {
         constexpr std::array<unsigned,3> rates{0,60,120};
         const auto index=std::find(rates.begin(),rates.end(),options_.presentationRate)-rates.begin();
         options_.presentationRate=rates[(static_cast<int>(index)+direction+3)%3];break;
     }
-    case NativeRow::speed: {
+    case Control::speed: {
         const auto found=std::find(nativeGameRates.begin(),nativeGameRates.end(),options_.gameRate);
         const auto next=(static_cast<int>(found-nativeGameRates.begin())+direction+static_cast<int>(nativeGameRates.size()))%static_cast<int>(nativeGameRates.size());
         options_.gameRate=nativeGameRates[static_cast<std::size_t>(next)];break;
     }
-    case NativeRow::controller:
+    case Control::controller:
         if(!enhancedControllersEnabled()) {message_="CONTROLLER DISABLED BY HOST POLICY";return;}
         options_.controller=static_cast<EnhancedController>((static_cast<int>(options_.controller)+direction+3)%3);clearGameplay();break;
-    case NativeRow::deadzone:options_.deadzone=std::clamp(options_.deadzone+direction*5,5,95);break;
-    case NativeRow::volume:options_.volume=std::clamp(options_.volume+direction*5,0,100);options_.muted=false;break;
-    case NativeRow::view:view_=view_==EnhancedView::cockpit?EnhancedView::chase:EnhancedView::cockpit;return;
-    case NativeRow::chaseDistance:options_.camera.distance=std::clamp(options_.camera.distance+direction*ChaseOptions::distanceStep,
-        ChaseOptions::minimumDistance,ChaseOptions::maximumDistance);break;
-    case NativeRow::chaseHeight:options_.camera.height=std::clamp(options_.camera.height+direction*ChaseOptions::heightStep,
-        ChaseOptions::minimumHeight,ChaseOptions::maximumHeight);break;
-    case NativeRow::cockpitStyle:
-    case NativeRow::groundDetail:
-    case NativeRow::localLights:
+    case Control::mute:options_.muted=!options_.muted;break;
+    case Control::view:view_=view_==EnhancedView::cockpit?EnhancedView::chase:EnhancedView::cockpit;return;
+    case Control::deadzone:
+    case Control::volume:
+    case Control::chaseDistance:
+    case Control::chaseHeight:
+        setSlider(control,enhancedPanel::sliderValue(control,options_)+direction*enhancedPanel::sliderRange(control).step,window);
+        return;
+    case Control::cockpitStyle:
+    case Control::groundDetail:
+    case Control::localLights:
         if(enhancedGraphics()==EnhancedGraphics::cpu&&!enhancedXrScale()) {message_="GL MODE REQUIRED";return;}
-        if(selected_==static_cast<std::size_t>(NativeRow::cockpitStyle)&&enhancedXrScale()) {message_="XR USES 3D COCKPIT";return;}
-        if(selected_==static_cast<std::size_t>(NativeRow::cockpitStyle)) {options_.scene.cockpit=options_.scene.cockpit==CockpitStyle::spatial?CockpitStyle::original:CockpitStyle::spatial;}
-        else if(selected_==static_cast<std::size_t>(NativeRow::groundDetail)) {options_.scene.groundDetail=!options_.scene.groundDetail;}
+        if(control==Control::cockpitStyle&&enhancedXrScale()) {message_="XR USES 3D COCKPIT";return;}
+        if(control==Control::cockpitStyle) {options_.scene.cockpit=options_.scene.cockpit==CockpitStyle::spatial?CockpitStyle::original:CockpitStyle::spatial;}
+        else if(control==Control::groundDetail) {options_.scene.groundDetail=!options_.scene.groundDetail;}
         else {options_.scene.localLights=!options_.scene.localLights;}
         break;
     default:return;
@@ -191,100 +194,183 @@ void EnhancedSdl::adjust(const int direction,SDL_Window* window) {
     dirty_=true;save(window);
 }
 void EnhancedSdl::togglePanel(SDL_Window* window) {
-    panel_=!panel_;capturing_=false;capturePendingButton_.reset();cancel();
-    if(!panel_) {save(window);}
+    panel_=!panel_;panelState_={};cancel();
+    if(!panel_) {message_.clear();save(window);}
+}
+void EnhancedSdl::navigate(const PanelAction action,SDL_Window* window) {
+    using namespace enhancedPanel;
+    const auto page=panelState_.page;
+    auto& focus=panelState_.focus;
+    const auto back=backIndex(page);
+    const bool home=page==Page::home;
+    if(action==PanelAction::left||action==PanelAction::right) {
+        const bool right=action==PanelAction::right;
+        if(focus==back) {return;}
+        if(home&&focus==speed) {adjust(Control::speed,right?1:-1,window);}
+        else if(grid(page)) {focus=focus/columns*columns+(right?1:0);}
+        else if(bindings(page)) {focus=focus%bindingRows+(right?bindingRows:0);}
+        else if(controlAt(page,focus)!=Control::buttons) {adjust(controlAt(page,focus),right?1:-1,window);}
+        return;
+    }
+    const bool up=action==PanelAction::up;
+    if(grid(page)) {
+        if(focus==speed) {focus=up?back:0;}
+        else if(focus==back) {focus=up?buttons-columns:(home?speed:0);}
+        else if(up) {focus=focus<columns?(home?speed:back):focus-columns;}
+        else {focus=std::min(back,focus+columns);}
+        return;
+    }
+    if(bindings(page)) {
+        if(focus==back) {focus=up?bindingRows-1:0;}
+        else if(up) {focus=focus%bindingRows==0?back:focus-1;}
+        else {focus=(focus+1)%bindingRows==0?back:focus+1;}
+        return;
+    }
+    focus=up?(focus+back)%(back+1):(focus+1)%(back+1);
+}
+void EnhancedSdl::bindingAction(const PanelAction action,SDL_Window* window) {
+    using namespace enhancedPanel;
+    const auto index=panelState_.focus;
+    const bool keyboard=panelState_.page==Page::keyboard;
+    if(index==defaults) {
+        if(action!=PanelAction::activate) {return;}
+        if(!panelState_.confirmReset) {panelState_.confirmReset=true;return;}
+        panelState_.confirmReset=false;
+        const EnhancedOptions original;
+        for(std::size_t i=0;i<enhancedActionCount;++i) {
+            if(keyboard) {options_.bindings[i].key=original.bindings[i].key;}
+            else {options_.bindings[i].button=original.bindings[i].button;}
+        }
+        validateBindings();clearGameplay();panelAwaitRelease_=true;
+        message_=keyboard?"DEFAULT KEYS RESTORED":"DEFAULT BUTTONS RESTORED";
+    } else if(action==PanelAction::clear) {
+        if(keyboard) {keys_[index]=SDL_SCANCODE_UNKNOWN;options_.bindings[index].key="none";}
+        else {bindings_[index]=SDL_CONTROLLER_BUTTON_INVALID;options_.bindings[index].button="none";}
+        message_="BINDING CLEARED";
+    } else {
+        panelState_.capturing=true;capturePendingButton_.reset();panelAwaitRelease_=true;
+        return;
+    }
+    dirty_=true;save(window);
 }
 void EnhancedSdl::panelAction(const PanelAction action,SDL_Window* window) {
-    if(action==PanelAction::back) {
-        if(capturing_) {capturing_=false;capturePendingButton_.reset();message_.clear();panelAwaitRelease_=true;}
+    using namespace enhancedPanel;
+    panelPointer_.reset();
+    const auto page=panelState_.page;
+    const auto focus=panelState_.focus;
+    if(action==PanelAction::back||(action==PanelAction::activate&&focus==backIndex(page))) {
+        message_.clear();
+        if(panelState_.capturing) {
+            panelState_.capturing=false;capturePendingButton_.reset();panelAwaitRelease_=true;
+        } else if(panelState_.confirmReset) {panelState_.confirmReset=false;}
+        else if(page==Page::padButtons) {panelState_={Page::gamepad,buttonSetup};}
+        else if(page!=Page::home) {panelState_={Page::home,homeFocus_};}
         else {togglePanel(window);}
         return;
     }
-    if(capturing_) {return;}
-    if(action==PanelAction::up||action==PanelAction::down) {
-        selected_=action==PanelAction::up?(selected_+rowCount-1)%rowCount:(selected_+1)%rowCount;message_.clear();return;
+    if(panelState_.capturing) {return;}
+    message_.clear();
+    if(action!=PanelAction::activate&&action!=PanelAction::clear) {
+        panelState_.confirmReset=false;
+        navigate(action,window);
+        return;
     }
-    if(action==PanelAction::left||action==PanelAction::right) {adjust(action==PanelAction::left?-1:1,window);return;}
-    if(action==PanelAction::clear&&selected_>=nativeRows) {
-        if(selected_<nativeRows+enhancedActionCount) {
-            const auto index=selected_-nativeRows;keys_[index]=SDL_SCANCODE_UNKNOWN;options_.bindings[index].key="none";
-        } else {
-            const auto index=selected_-nativeRows-enhancedActionCount;bindings_[index]=SDL_CONTROLLER_BUTTON_INVALID;options_.bindings[index].button="none";
-        }
-        dirty_=true;message_="BINDING CLEARED";save(window);return;
+    if(bindings(page)&&focus<backIndex(page)) {bindingAction(action,window);return;}
+    if(action==PanelAction::clear) {return;}
+    if(page==Page::home&&focus<buttons) {
+        homeFocus_=focus;panelState_={categories[focus]};
+        return;
     }
-    if(action!=PanelAction::activate) {return;}
-    if(selected_==static_cast<std::size_t>(NativeRow::resetControls)) {
-        options_.bindings=EnhancedOptions{}.bindings;validateBindings();clearGameplay();
-        dirty_=true;message_="DEFAULT CONTROLS RESTORED";panelAwaitRelease_=true;save(window);return;
-    }
-    if(selected_==static_cast<std::size_t>(NativeRow::volume)) {
-        options_.muted=!options_.muted;dirty_=true;save(window);return;
-    }
-    if(selected_>=nativeRows) {
-        capturing_=true;capturePendingButton_.reset();panelAwaitRelease_=true;
-        message_="ESC OR BACK+START CANCELS";return;
-    }
-    adjust(1,window);
+    const auto control=controlAt(page,focus);
+    if(control==Control::buttons) {panelState_={Page::padButtons};return;}
+    adjust(control,1,window);
 }
 bool EnhancedSdl::panelMouse(const SDL_Event& event,const bool focused,SDL_Window* window,SDL_Renderer* renderer) {
+    using namespace enhancedPanel;
     if(event.type!=SDL_MOUSEMOTION&&event.type!=SDL_MOUSEBUTTONDOWN
         &&event.type!=SDL_MOUSEBUTTONUP&&event.type!=SDL_MOUSEWHEEL) {return false;}
     if(!focused) {panelMouseArmed_=false;return true;}
-    if(!panelMouseArmed_||!window) {return true;}
-    if(event.type==SDL_MOUSEMOTION||event.type==SDL_MOUSEBUTTONUP) {return true;}
+    if(!panelMouseArmed_||!window||event.type==SDL_MOUSEBUTTONUP) {return true;}
     if(event.type==SDL_MOUSEBUTTONDOWN&&event.button.button!=SDL_BUTTON_LEFT&&event.button.button!=SDL_BUTTON_RIGHT) {return true;}
     int mouseX=0,mouseY=0;
     if(event.type==SDL_MOUSEWHEEL) {SDL_GetMouseState(&mouseX,&mouseY);}
+    else if(event.type==SDL_MOUSEMOTION) {mouseX=event.motion.x;mouseY=event.motion.y;}
     else {mouseX=event.button.x;mouseY=event.button.y;}
     float x=static_cast<float>(mouseX),y=static_cast<float>(mouseY);
     pointer(window,renderer,x,y);
-    if(x<panelLeft||x>=panelRight||y<0||y>=sourceHeight) {return true;}
-    if(event.type==SDL_MOUSEBUTTONDOWN&&event.button.button==SDL_BUTTON_LEFT&&contains(closeBounds,x,y)) {
-        panelAction(PanelAction::back,window);return true;
-    }
-    if(capturing_) {return true;}
-    repeating_.reset();
+    panelPointer_.reset();
+    if(x<0||x>=displayWidth||y<0||y>=sourceHeight) {return true;}
+    const Pointer cursor{static_cast<int>(x),static_cast<int>(y)};
+    panelPointer_=cursor;
+    const auto page=panelState_.page;
+    const auto back=backIndex(page);
+    const auto last=page==Page::home?speed:back;
     if(event.type==SDL_MOUSEWHEEL) {
-        const int steps=std::clamp(event.wheel.y,-static_cast<int>(visibleRows),static_cast<int>(visibleRows));
+        if(panelState_.capturing) {return true;}
+        const int limit=static_cast<int>(last+1);
+        const int steps=std::clamp(event.wheel.y,-limit,limit);
         const bool up=(steps>0)!=(event.wheel.direction==SDL_MOUSEWHEEL_FLIPPED);
         for(int step=0;step<std::abs(steps);++step) {panelAction(up?PanelAction::up:PanelAction::down,window);}
         return true;
     }
-    if(event.button.button==SDL_BUTTON_LEFT&&(contains(previousPageBounds,x,y)||contains(nextPageBounds,x,y))) {
-        const auto page=selected_/visibleRows;
-        if(contains(previousPageBounds,x,y)&&page>0) {selected_=(page-1)*visibleRows;}
-        if(contains(nextPageBounds,x,y)&&(page+1)*visibleRows<rowCount) {selected_=(page+1)*visibleRows;}
-        message_.clear();return true;
+    for(std::size_t item=0;item<=last;++item) {
+        const auto box=bounds(page,item);
+        if(x<box.x||x>=box.x+box.w||y<box.y||y>=box.y+box.h) {continue;}
+        if(panelState_.capturing||(panelState_.confirmReset&&item!=defaults)) {
+            if(item==back&&event.type==SDL_MOUSEBUTTONDOWN) {panelAction(PanelAction::back,window);}
+            return true;
+        }
+        if(panelState_.focus!=item) {message_.clear();panelState_.confirmReset=false;}
+        panelState_.focus=item;
+        if(event.type==SDL_MOUSEMOTION) {return true;}
+        const bool right=event.button.button==SDL_BUTTON_RIGHT;
+        if(page==Page::home&&item==speed) {
+            const int offset=std::clamp(cursor.x-trackLeft,0,trackWidth);
+            const auto tick=(offset*(nativeGameRates.size()-1)+trackWidth/2)/trackWidth;
+            rate(nativeGameRates[tick],window);
+        } else if(item==back||page==Page::home) {
+            panelAction(PanelAction::activate,window);
+        } else if(bindings(page)) {
+            panelAction(right?PanelAction::clear:PanelAction::activate,window);
+        } else {
+            const auto control=controlAt(page,item);
+            if(control==Control::buttons) {panelAction(PanelAction::activate,window);}
+            else {
+                message_.clear();
+                const auto range=sliderRange(control);
+                if(!right&&range.step&&x>=sliderStart&&x<=sliderStart+sliderWidth) {
+                    const int steps=(range.maximum-range.minimum)/range.step;
+                    const int tick=((cursor.x-sliderStart)*steps+sliderWidth/2)/sliderWidth;
+                    setSlider(control,range.minimum+tick*range.step,window);
+                } else {
+                    const bool decrease=right||(range.step&&x>=minusX&&x<sliderStart);
+                    adjust(control,decrease?-1:1,window);
+                }
+            }
+        }
+        if(panel_) {panelPointer_=cursor;}
+        break;
     }
-    if(y<rowTop||y>=rowTop+rowHeight*static_cast<int>(visibleRows)) {return true;}
-    const auto row=selected_/visibleRows*visibleRows+static_cast<std::size_t>((y-rowTop)/rowHeight);
-    if(row>=rowCount) {return true;}
-    selected_=row;message_.clear();
-    if(event.button.button==SDL_BUTTON_RIGHT) {
-        panelAction(row>=nativeRows?PanelAction::clear:PanelAction::left,window);return true;
-    }
-    const bool adjustable=row<nativeRows&&row!=static_cast<std::size_t>(NativeRow::resetControls);
-    panelAction(adjustable&&x>=decreaseX?(x<increaseX?PanelAction::left:PanelAction::right):PanelAction::activate,window);
     return true;
 }
 void EnhancedSdl::captureKey(const SDL_Scancode key) {
-    const auto index=selected_-nativeRows;
+    const auto index=panelState_.focus;
+    if(key==SDL_SCANCODE_UNKNOWN||!*SDL_GetScancodeName(key)) {message_="UNRECOGNIZED KEY";return;}
     if(!allowedKey(index,key)) {message_="THAT KEY IS RESERVED";return;}
     const auto value=key==SDL_SCANCODE_DELETE?SDL_SCANCODE_UNKNOWN:key;
     for(std::size_t other=0;other<keys_.size();++other) {
         if(other!=index&&value!=SDL_SCANCODE_UNKNOWN&&keys_[other]==value) {message_="KEY ALREADY ASSIGNED";return;}
     }
     options_.bindings[index].key=value==SDL_SCANCODE_UNKNOWN?"none":SDL_GetScancodeName(value);
-    keys_[index]=value;capturing_=false;dirty_=true;message_="BINDING SAVED ON CLOSE";
+    keys_[index]=value;panelState_.capturing=false;dirty_=true;message_="BINDING ASSIGNED";
 }
 void EnhancedSdl::captureButton(const SDL_GameControllerButton button) {
-    const auto index=selected_-nativeRows-enhancedActionCount;
+    const auto index=panelState_.focus;
     for(std::size_t other=0;other<bindings_.size();++other) {
         if(other!=index&&button!=SDL_CONTROLLER_BUTTON_INVALID&&bindings_[other]==button) {message_="BUTTON ALREADY ASSIGNED";return;}
     }
     options_.bindings[index].button=button==SDL_CONTROLLER_BUTTON_INVALID?"none":SDL_GameControllerGetStringForButton(button);
-    bindings_[index]=button;capturing_=false;dirty_=true;message_="BINDING SAVED ON CLOSE";cancel();
+    bindings_[index]=button;panelState_.capturing=false;dirty_=true;message_="BINDING ASSIGNED";cancel();
 }
 bool EnhancedSdl::key(const SDL_KeyboardEvent& event,SDL_Window* window) {
     const auto code=event.keysym.scancode;
@@ -294,21 +380,21 @@ bool EnhancedSdl::key(const SDL_KeyboardEvent& event,SDL_Window* window) {
         return true;
     }
     const bool navigation=code==SDL_SCANCODE_UP||code==SDL_SCANCODE_DOWN||code==SDL_SCANCODE_LEFT||code==SDL_SCANCODE_RIGHT;
-    if(event.repeat&&(!panel_||capturing_||!navigation)) {return panel_;}
-    if(panel_&&capturing_) {
+    if(event.repeat&&(!panel_||panelState_.capturing||!navigation)) {return panel_;}
+    if(panel_&&panelState_.capturing) {
         if(code==SDL_SCANCODE_ESCAPE) {panelAction(PanelAction::back,window);}
-        else if(selected_<nativeRows+enhancedActionCount) {captureKey(code);}
+        else if(panelState_.page==enhancedPanel::Page::keyboard) {captureKey(code);}
         else if(code==SDL_SCANCODE_DELETE) {captureButton(SDL_CONTROLLER_BUTTON_INVALID);}
         return true;
     }
-    if(code==SDL_SCANCODE_F12||(panel_&&code==SDL_SCANCODE_ESCAPE)) {togglePanel(window);return true;}
+    if(code==SDL_SCANCODE_F12) {togglePanel(window);return true;}
+    if(panel_&&code==SDL_SCANCODE_ESCAPE) {panelAction(PanelAction::back,window);return true;}
     if(code==SDL_SCANCODE_F11||(code==SDL_SCANCODE_RETURN&&(event.keysym.mod&KMOD_ALT)!=0)) {
         fullscreen(window,!options_.fullscreen);dirty_=true;save(window);return true;
     }
     if(!panel_&&(code==SDL_SCANCODE_F6||code==SDL_SCANCODE_F7||code==SDL_SCANCODE_F8)) {
-        const auto previous=selected_;selected_=code==SDL_SCANCODE_F6?static_cast<std::size_t>(NativeRow::aspect)
-            :code==SDL_SCANCODE_F7?static_cast<std::size_t>(NativeRow::scaling):static_cast<std::size_t>(NativeRow::filter);
-        adjust(1,window);selected_=previous;return true;
+        const auto control=code==SDL_SCANCODE_F6?Control::aspect:code==SDL_SCANCODE_F7?Control::scaling:Control::filter;
+        adjust(control,1,window);return true;
     }
     if(!panel_) {return false;}
     switch(code) {
@@ -347,7 +433,7 @@ void EnhancedSdl::clearGameplay() {
 void EnhancedSdl::cancel() {
     external_.cancel();externalRepeating_.reset();externalRepeatAt_=0;
     clearGameplay();panelAwaitRelease_=true;repeating_.reset();repeatAt_=0;
-    panelMouseArmed_=false;
+    panelMouseArmed_=false;panelPointer_.reset();
     backReceived_=false;startReceived_=false;chordHeld_=false;capturePendingButton_.reset();
 }
 bool EnhancedSdl::backAssigned() const {
@@ -378,7 +464,7 @@ bool EnhancedSdl::event(const SDL_Event& event,const bool focused,SDL_Window* wi
     if(!chord) {chordHeld_=false;}
     if(chord&&!chordHeld_) {
         chordHeld_=true;
-        if(panel_&&capturing_) {panelAction(PanelAction::back,window);}
+        if(panel_&&panelState_.capturing) {panelAction(PanelAction::back,window);}
         else {togglePanel(window);}
         return true;
     }
@@ -388,10 +474,13 @@ bool EnhancedSdl::event(const SDL_Event& event,const bool focused,SDL_Window* wi
         return false;
     }
     if(panelAwaitRelease_) {return true;}
-    if(capturing_) {
-        if(selected_<nativeRows+enhancedActionCount) {
-            if(down&&(button==SDL_CONTROLLER_BUTTON_B||button==SDL_CONTROLLER_BUTTON_BACK)) {panelAction(PanelAction::back,window);}
-            else if(down) {message_="KEYBOARD KEY REQUIRED - B CANCELS";}
+    if(panelState_.capturing) {
+        if(panelState_.page==enhancedPanel::Page::keyboard) {
+            // Wait for Back release so Back+Start cancels capture only once in either order.
+            if(button==SDL_CONTROLLER_BUTTON_BACK) {
+                if(!down) {panelAction(PanelAction::back,window);}
+            } else if(down&&button==SDL_CONTROLLER_BUTTON_B) {panelAction(PanelAction::back,window);}
+            else if(down&&button!=SDL_CONTROLLER_BUTTON_START) {message_="KEYBOARD KEY REQUIRED - B CANCELS";}
             return true;
         }
         //Back/Start complete on release so their chord can cancel capture first.
@@ -430,7 +519,7 @@ void EnhancedSdl::servicePanel(SDL_Window* window,const bool focused) {
         if(!any&&std::abs(x)<=threshold&&std::abs(y)<=threshold) {panelAwaitRelease_=false;}
         return;
     }
-    if(capturing_) {repeating_.reset();return;}
+    if(panelState_.capturing) {repeating_.reset();return;}
     std::optional<PanelAction> direction;
     if(button(SDL_CONTROLLER_BUTTON_DPAD_UP)) {direction=PanelAction::up;}
     else if(button(SDL_CONTROLLER_BUTTON_DPAD_DOWN)) {direction=PanelAction::down;}
@@ -497,7 +586,7 @@ void EnhancedSdl::externalInput(const ControllerInput& input,bool focused,SDL_Wi
         return;
     }
     if(external_.pressed(ControllerButton::back)||external_.pressed(ControllerButton::menu)) {panelAction(PanelAction::back,window);return;}
-    if(capturing_) {externalRepeating_.reset();return;} // XR bindings belong to the runtime, not SDL pad capture.
+    if(panelState_.capturing) {externalRepeating_.reset();return;} // XR bindings belong to the runtime, not SDL pad capture.
     if(external_.pressed(ControllerButton::confirm)) {panelAction(PanelAction::activate,window);return;}
     std::optional<PanelAction> direction;
     for(const auto& item:std::array<std::pair<ControllerButton,PanelAction>,4>{{
@@ -539,66 +628,16 @@ bool EnhancedSdl::uiDirection(const EnhancedAction action) const {
     default:return false;
     }
 }
-void EnhancedSdl::draw(std::array<std::uint32_t,320*200>& pixels) const {
-    pixels.fill(background);
-    const auto text=[&](const int x,const int y,const std::string& label,const std::uint32_t color,const int right=panelRight) {
-        int cursor=x;
-        for(const auto character:upper(label)) {
-            const auto value=static_cast<unsigned char>(character);
-            if(value<font_.firstCharacter||value-font_.firstCharacter>=font_.glyphs.size()) {continue;}
-            const auto& glyph=font_.glyphs[value-font_.firstCharacter];
-            for(int row=0;row<glyph.height&&y+row<200;++row) {
-                for(int column=0;column<glyph.width&&cursor+column<right;++column) {
-                    if(glyph.pixels[static_cast<std::size_t>(row)*glyph.width+column]) {pixels[static_cast<std::size_t>(y+row)*320+cursor+column]=color;}
-                }
-            }
-            cursor+=glyph.width;
+void EnhancedSdl::draw(enhancedPanel::Pixels& pixels,const GameplayAssets& assets) {
+    std::string notice=message_;
+    if(panelState_.capturing) {
+        if(capturePendingButton_) {notice="RELEASE BUTTON TO ASSIGN";}
+        else if(panelState_.page==enhancedPanel::Page::padButtons&&!controller_) {notice="CONNECT A PAD - ESC CANCELS";}
+        else if(notice.empty()) {
+            notice=panelState_.page==enhancedPanel::Page::keyboard?"PRESS A KEY - ESC CANCELS":"PRESS BUTTON - BACK+START CANCEL";
         }
-    };
-    text(8,6,"STELLAR 7 ENHANCED",accent);text(8,19,"OPTIONS - GAME PAUSED",foreground);
-    const auto first=selected_/visibleRows*visibleRows;
-    text(closeBounds.x,6,capturing_?"[BACK]":"[CLOSE]",accent);
-    text(previousPageBounds.x,19,"[<]",first>0?accent:dim);
-    text(260,19,std::to_string(selected_/visibleRows+1)+"/"+std::to_string((rowCount+visibleRows-1)/visibleRows),foreground);
-    text(nextPageBounds.x,19,"[>]",first+visibleRows<rowCount?accent:dim);
-    for(std::size_t index=first;index<std::min(first+visibleRows,rowCount);++index) {
-        std::string label;
-        switch(static_cast<NativeRow>(index)) {
-        case NativeRow::fullscreen:label=std::string("FULLSCREEN: ")+(options_.fullscreen?"ON":"OFF");break;
-        case NativeRow::aspect:label=std::string("ASPECT: ")+(options_.aspect==EnhancedAspect::display4by3?"DOS DISPLAY 4:3":"SQUARE PIXELS 8:5");break;
-        case NativeRow::scaling:label=std::string("SCALING: ")+(options_.scaling==EnhancedScaling::fit?"FIT WINDOW":"INTEGER DISPLAY SCALE");break;
-        case NativeRow::filter:label=std::string("FILTER: ")+(options_.filter==EnhancedFilter::sharp?"SHARP":"SMOOTH");break;
-        case NativeRow::resolution:label="WORLD: "+std::to_string(320*options_.renderScale)+" X "+std::to_string(200*options_.renderScale);break;
-        case NativeRow::displayRate:label="DISPLAY: "+(options_.presentationRate==0?std::string("SOURCE FRAMES"):std::to_string(options_.presentationRate)+" HZ");break;
-        case NativeRow::speed:label="SPEED: "+(options_.gameRate==0?std::string("NATIVE"):std::to_string(options_.gameRate)+" UPDATES/S");break;
-        case NativeRow::controller:label=std::string("CONTROLLER: ")+(!enhancedControllersEnabled()?"DISABLED BY HOST":options_.controller==EnhancedController::modern?"MODERN":options_.controller==EnhancedController::original?"ORIGINAL JOYSTICK":"OFF");break;
-        case NativeRow::deadzone:label="STICK DEAD ZONE: "+std::to_string(options_.deadzone)+"%";break;
-        case NativeRow::volume:label="MASTER VOLUME: "+std::to_string(options_.volume)+"%"+(options_.muted?" MUTED":"");break;
-        case NativeRow::view:label=std::string("CAMERA: ")+(view_==EnhancedView::cockpit?"COCKPIT":"CHASE")
-            +(viewHotkeyAvailable()?" (F9)":"");break;
-            case NativeRow::chaseDistance:label="CHASE DISTANCE: "+std::to_string(options_.camera.distance);break;
-            case NativeRow::chaseHeight:label="CHASE HEIGHT: "+std::to_string(options_.camera.height);break;
-            case NativeRow::resetControls:label="RESET CONTROL BINDINGS";break;
-            case NativeRow::cockpitStyle:label=std::string("COCKPIT: ")+(enhancedXrScale()?"3D XR":enhancedGraphics()==EnhancedGraphics::cpu?"GL ONLY":options_.scene.cockpit==CockpitStyle::spatial?"3D":"ORIGINAL");break;
-            case NativeRow::groundDetail:label=std::string("GROUND DETAIL: ")+(enhancedGraphics()==EnhancedGraphics::cpu&&!enhancedXrScale()?"GL ONLY":options_.scene.groundDetail?"ON":"OFF");break;
-            case NativeRow::localLights:label=std::string("EXPLOSION LIGHTS: ")+(enhancedGraphics()==EnhancedGraphics::cpu&&!enhancedXrScale()?"GL ONLY":options_.scene.localLights?"ON":"OFF");break;
-        default: {
-            const bool keyboard=index<nativeRows+enhancedActionCount;
-            const auto action=index-nativeRows-(keyboard?0:enhancedActionCount);
-            label=std::string(keyboard?"KEY ":"PAD ")+enhancedActionNames[action]+": "+(keyboard?options_.bindings[action].key:options_.bindings[action].button);break;
-        }
-        }
-        const auto y=rowTop+static_cast<int>(index-first)*rowHeight;
-        const auto color=index==selected_?accent:foreground;
-        const bool adjustable=index<nativeRows&&index!=static_cast<std::size_t>(NativeRow::resetControls);
-        text(panelLeft,y,(index==selected_?"> ":"  ")+label,color,adjustable?decreaseX:panelRight);
-        if(adjustable) {text(280,y,"-",color);text(304,y,"+",color);}
-    }
-    const bool waitingForPad=capturing_&&selected_>=nativeRows+enhancedActionCount&&!controller_;
-    text(8,170,capturePendingButton_?"RELEASE BUTTON TO ASSIGN":waitingForPad?"CONNECT A CONTROLLER - ESC CANCELS"
-        :panelAwaitRelease_&&controller_?"RELEASE BUTTONS AND CENTER STICK"
-        :capturing_?"PRESS A KEY OR CONTROLLER BUTTON":message_.empty()?"ARROWS/WHEEL SELECT - CLICK CHANGE":message_,accent);
-    text(8,181,capturing_?"ESC / BACK+START CANCEL CAPTURE":controller_?"A SELECT - B CLOSE - Y CLEAR BINDING":"ENTER REBIND - DELETE CLEAR - ESC CLOSE",dim);
-    text(8,191,controller_?"F12 / BACK+START OPTIONS - F11 FULLSCREEN":"F12 OPTIONS - F11 FULLSCREEN - F6/F7/F8",dim);
+    } else if(panelAwaitRelease_&&controller_&&notice.empty()) {notice="RELEASE BUTTONS AND CENTER STICK";}
+    painter_.draw(pixels,assets,panelState_,options_,view_,notice);
+    if(panelPointer_) {painter_.pointer(pixels,assets,*panelPointer_);}
 }
 } //namespace stellar7

@@ -246,6 +246,37 @@ public:
 #undef SDL_SetWindowTitle
 #undef SDL_PollEvent
 
+#ifdef STELLAR7_ENHANCED
+namespace {
+void checkOptionsPages(const stellar7::GameplayAssets& assets) {
+    using namespace stellar7;
+    using namespace stellar7::enhancedPanel;
+    Painter painter;
+    EnhancedOptions options;
+    Pixels frame{};
+    options.bindings[0].key="Keypad Enter";
+    for(const auto page:{Page::home,Page::display,Page::camera,Page::effects,Page::audio,
+                         Page::keyboard,Page::gamepad,Page::padButtons}) {
+        const auto last=page==Page::home?speed:backIndex(page);
+        for(std::size_t focus=0;focus<=last;++focus) {
+            const auto previous=frame;
+            painter.draw(frame,assets,{page,focus},options,EnhancedView::cockpit,"");
+            require(frame!=previous,"F12 selection had no visible change");
+        }
+    }
+    painter.draw(frame,assets,{Page::camera},options,EnhancedView::cockpit,"");
+    const auto cockpit=frame;
+    painter.draw(frame,assets,{Page::camera},options,EnhancedView::chase,"");
+    require(frame!=cockpit,"F12 cached the wrong view");
+    const auto chase=frame;
+    painter.pointer(frame,assets,{120,90});
+    require(frame!=chase,"F12 pointer missing");
+    painter.draw(frame,assets,{Page::camera},options,EnhancedView::chase,"");
+    require(frame==chase,"F12 cache retained pointer trails");
+}
+}
+#endif
+
 int main(int argc,char** argv) {
     try {
         const char* videoDriver="dummy";
@@ -279,6 +310,7 @@ int main(int argc,char** argv) {
         const auto vga=stellar7::decodeTaggedPayloads(naturalRoute::read(root/"STELLAR.RES"),{'V','G','A',':'});
         stellar7::GameplayRunOptions options;
 #ifdef STELLAR7_ENHANCED
+        checkOptionsPages(assets);
         options.menuFeatures=stellar7::NativeMenuFeatures::enhancedMenus;
         options.nativeOptionsPath=std::filesystem::current_path()/"test-output"
             /(safe?"enhanced-shortcuts-safe":"enhanced-shortcuts-normal")/"enhanced.cfg";

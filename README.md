@@ -4,9 +4,32 @@ An unofficial, portable C++17/SDL2 reimplementation of Stellar 7 using
 player-supplied original data. The project includes an original-presentation
 player, an enhanced player and an experimental OpenXR cockpit.
 
-Original game resources and saves are supplied by the player. The `media/`
-directory contains the two gameplay recordings below. The runtime does not
-require DOSBox, Ghidra, Unicorn, Python or the DOS RE Harness.
+You need the original game resources. OpenStellar7 creates its own settings
+and high scores. Playing requires no emulator or reverse-engineering tools.
+
+## What does Enhanced change?
+
+**The original seven-level campaign is shared across modes.** Enhanced and
+OpenXR keep the same missions, enemy waves, guardians, weapons, abilities
+and difficulty rules. Switching to chase view or the VR cockpit keeps the
+same steering, hitboxes and damage rules.
+
+- **Cockpit and chase views.** Press F9 to switch views. Enhanced adds
+  higher-resolution rendering, smoother motion, ground shadows and clearer
+  effects for weapons and explosions.
+- **Interactive briefings.** Inspect animated enemy models before a mission.
+  Rotate, tilt, pan and zoom, or expand a model with Tab.
+- **Display and controls.** F12 opens a basic menu for display settings
+  and control bindings. F10 still opens the original game preferences.
+  Use + and - to adjust game speed without changing audio pitch.
+- **Experimental OpenXR.** Look around an enclosed 3D cockpit with
+  head tracking, stereo depth, ground detail and lighting.
+
+We aim to preserve DOS gameplay. Timing and simulation fixes can still
+affect a playthrough. For example, RC.3 corrects when a newly fired shot
+first moves in Level 1, which can change when it hits. The native player
+defaults to 25 simulation updates per second. Exact DOS timing remains
+a work in progress.
 
 ## Gameplay showcase
 
@@ -27,10 +50,10 @@ Separate Level 1 runs show the original and enhanced cockpits side by side.
 
 ## Download and play
 
-Get the [published builds](https://github.com/jckhng/OpenStellar7/releases)
-or [build from source](BUILDING.md). The current source targets **0.1.0-rc.3**.
-Each [RC.3 ZIP](CHANGELOG.md) includes Enhanced desktop and experimental OpenXR.
-You supply the original game data.
+[Download 0.1.0-rc.3](https://github.com/jckhng/OpenStellar7/releases/tag/v0.1.0-rc.3)
+or [build from source](BUILDING.md). Each platform ZIP includes Enhanced
+desktop and experimental OpenXR. The original-presentation player is
+available as a separate source build. See the [release notes](CHANGELOG.md).
 
 1. Extract the ZIP and open the `Stellar7` folder.
 2. Create `datafile` beside the executable and put the 20 supported original
@@ -65,17 +88,9 @@ High scores/preferences persist; mid-campaign save/resume is not implemented.
 
 ## Modes and controls
 
-- Original presentation preserves recovered indexed graphics and original
-  animation quirks. This is not a claim of globally exact DOS timing/fidelity.
-- Enhanced adds configurable controls, scaled/smoothed presentation, chase view,
-  shadows, combat feedback and optional spatial cockpit/ground/lighting.
-- OpenXR uses the spatial renderer and is an experimental option. Current
-  headset feedback is from Pico 4 through SteamVR on Windows. Controller actions
-  are implemented; physical Pico/Xbox controller validation remains open.
-
 Arrows drive, Space fires, Tab cycles abilities and Enter activates one.
-F10 opens preferences. Enhanced adds W/A/D drive aliases and rebindable controls;
-F9 switches cockpit/chase, F12 opens native options, +/- changes simulation speed.
+Enhanced also accepts W/A/D for driving. F9 switches cockpit and chase
+views, F10 opens game preferences and F12 opens Enhanced options.
 
 In the Enhanced desktop briefing, use Page Up/Down to browse dossiers.
 Drag a visible model to turn and tilt it, right-drag to pan, and scroll to zoom.
@@ -94,10 +109,10 @@ XR: F8 seated recenter. Keep the game focused for keyboard input.
 See [docs/CONTROLLERS.md](docs/CONTROLLERS.md) for Xbox/XInput and Pico controls, launchers
 and the controller acceptance checklist. Text entry still requires a keyboard.
 
-Gameplay defaults to an explicit native 25-updates/s cap, adjustable independently
-of audio pitch. Recovered CPU timing is incomplete. Higher presentation rates
-are separate from simulation speed. The eight-pose Level 3 minion gait is an
-enhanced presentation change; original presentation retains its four-pose cycle.
+The original-presentation build uses indexed graphics and preserves
+animation quirks such as the four-pose Level 3 minion walk. Enhanced
+shows all eight poses. Rendering more frames per second does not speed
+up the simulation.
 
 ## Status
 
@@ -105,7 +120,14 @@ RC.3 is a prerelease for wider testing. Automated Easy, Standard and Hard
 runs complete all seven levels, reach the ending and high-score hall, and
 start a new game. Easy also exercises death and Continue. A full human
 playthrough is still pending. See the [test record](docs/TESTING.md) for
-coverage and the physical playtest checklist. XR remains experimental.
+coverage and the physical playtest checklist. Earlier headset feedback
+came from a Pico 4 through SteamVR on Windows. RC.3 has not been
+playtested in a headset.
+
+A moving sandsled can still be present when the Level 1 guardian arrives.
+The final enemy and the guardian delivery craft can spawn in the same
+update. We reproduced this in a controlled DOS run and a separate
+OpenStellar7 playthrough with scripted inputs.
 
 Developer guidance covers runtime ownership, contributing and publication.
 See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
@@ -129,14 +151,8 @@ See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
   cockpit/world scale and comfort need headset validation.
 - Enhanced on Windows enables XInput by default. `Play-gamepad.cmd` selects
   windowed gamepad mode. Real-device mapping and hotplug checks are open.
-- A matched original DOS replay of the reported live-sandsled guardian arrival is
-  still missing. Controlled retained tests cover the repaired object-list boundary.
-- Presentation effects and the new enclosed spatial cabin do not change hitboxes
-  or steering. Original indexed artwork remains the original-presentation path.
 - Mid-campaign save/load is not implemented; writable persistence covers settings
   and high scores. macOS and PortMaster builds are not yet qualified.
-
-This list is a scope statement, not an assertion that remaining defects are known.
 
 ## License and credits
 
